@@ -130,7 +130,9 @@ Builder writes a complete email per issue: masthead + issue title, the board ima
 - [x] tests: unit (structure, safety, UTM rules incl. button), e2e (live publish → image address → download → links); README; commit
 - Result: 34 unit tests; 13/13 browser checks (new check 13 downloads the email and checks title, linked image, Read more count, button last). Screenshot reviewed (tests/e2e/output/everyaction-email.png).
 
-### In progress: sample mode publishes a private draft (requested 2026-11-28)
-- [ ] When sign-in and APPS_SCRIPT_URL are set, sample-mode "Publish" signs in and sends `{action:"publishDraft", idToken, slug:"sample-<slug>", title:"Sample (not public): <title>", html}`. A backend without publishDraft refuses it ("not recognized"), so nothing can go public by accident; builder explains the Apps Script update. A reply that isn't a draft is reported as an error. Not set up = the old pretend publish.
-- [ ] Apps Script addition (user pastes): doPost handles publishDraft → publishBoard_(body, user, true): always draft, never touches a published post
-- [ ] tests: e2e check 1 uses the fake backend (publishDraft, sample slug/title, Draft label); check 5 uses the not-set-up config (pretend publish); app-safety; README; commit
+### Done: sample mode publishes a private draft (requested 2026-11-28)
+- [x] When sign-in and APPS_SCRIPT_URL are set, sample-mode "Publish" signs in and sends `{action:"publishDraft", idToken, slug:"sample-<slug>", title:"Sample (not public): <title>", html}`. A backend without publishDraft refuses it ("not recognized"), so nothing can go public by accident; builder explains the Apps Script update. A reply that isn't a draft is reported as an error. Not set up = the old pretend publish.
+- [x] Apps Script addition (user pastes): doPost handles publishDraft → publishBoard_(body, user, true): always draft, never touches a published post
+- [x] tests: e2e check 1 uses the fake backend (publishDraft, sample slug/title, Draft label); check 5 uses the not-set-up config (pretend publish); app-safety; README; commit
+- Apps Script addition written in README ("Sample drafts"); the owner pastes it in Api.gs + Wordpress.gs and redeploys. Until then the builder says the script needs updating and sends nothing.
+- Result: 35 unit tests, 13/13 browser checks (check 1 now does a real-backend sample draft against the fake server; check 8 counts only its own sign-ins).

@@ -72,3 +72,17 @@ test('no remote scripts, stylesheets or AI services', () => {
     assert.ok(!/openai|anthropic|claude|gemini|generativelanguage/i.test(src), 'no AI calls');
   }
 });
+
+test('sample mode never sends a real publish; its draft uses its own request, address and title', () => {
+  const fn = app.slice(app.indexOf('function publishSampleDraft'), app.indexOf('// Sample mode only: a made-up address'));
+  assert.match(fn, /action: 'publishDraft'/);
+  assert.ok(!/action: 'publish'[,\s]/.test(fn), 'the sample path never asks for a real publish');
+  assert.match(fn, /slug: sampleSlug\(\)/);
+  assert.match(fn, /title: sampleTitle\(\)/);
+  assert.match(app, /return \('sample-' \+ slug\)/);
+  assert.match(app, /'Sample \(not public\): '/);
+  // In sample mode the real publish request is never reached.
+  const publish = app.slice(app.indexOf('  function publish() {'), app.indexOf('  function publishSampleDraft'));
+  assert.ok(publish.indexOf('publishSampleDraft(btn, fragment);') < publish.indexOf("action: 'publish'"));
+  assert.ok(publish.indexOf('if (state.demo) {') < publish.indexOf("action: 'publish'"), 'pretend publish returns first');
+});

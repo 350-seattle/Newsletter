@@ -188,6 +188,41 @@ function checkSignIn_(idToken) {
 
 Never log the `idToken`, and never send a submitter's email back to the builder.
 
+### Sample drafts (try publishing without going public)
+
+In sample mode (**Try with sample data**), **Publish to website** saves the sample board to WordPress as a **private draft**, once sign-in and the Apps Script are set up. It's called "Sample (not public): December 2026" and uses its own address, `sample-dec-26-newsletter`, so it can never touch a real issue. Drafts aren't public: only people signed in to the WordPress admin can open them. Publishing the sample again updates the same draft. Delete it under **Posts** when you're done.
+
+The builder asks for this with its own request, `"action": "publishDraft"`. An Apps Script without the addition below answers "not recognized", and nothing is sent to the website, so a sample can't go public by accident. Until sign-in or the Apps Script is set up, sample mode only pretends to publish.
+
+**Apps Script addition (one time):**
+
+1. In **Api.gs**, in `doPost`, add this line just below the `publish` line:
+   ```js
+       if (body.action === 'publishDraft') return json_(publishBoard_(body, user, true));
+   ```
+2. In **Wordpress.gs**, change the first line of `publishBoard_` to take a third value:
+   ```js
+   function publishBoard_(body, user, draftOnly) {
+   ```
+   and right after the line `if (html.length > WP.MAX_HTML_CHARS) ...`, add:
+   ```js
+     if (draftOnly && slug.indexOf('sample-') !== 0) {
+       throw apiError_('Sample drafts must use an address starting with "sample-".', false);
+     }
+   ```
+3. Still in `publishBoard_`, inside `if (existing) {`, add this as the first lines:
+   ```js
+         if (draftOnly && existing.status === 'publish') {
+           throw apiError_('A published post already uses the address "' + slug + '", so the sample was not saved.', false);
+         }
+   ```
+   then change `changes.status = cfg.status;` to:
+   ```js
+         if (existing.status !== 'publish') changes.status = draftOnly ? 'draft' : cfg.status;
+   ```
+   (replacing the existing `if (existing.status !== 'publish') changes.status = cfg.status;` line), and in the `payload` for a new post change `status: cfg.status` to `status: draftOnly ? 'draft' : cfg.status`.
+4. Save, then **Deploy → Manage deployments → pencil → Version: New version → Deploy**. The web app address stays the same.
+
 ### One-time setup: signing in with 350 email
 
 Needs someone with access to 350 Seattle's Google Workspace (about 10 minutes).

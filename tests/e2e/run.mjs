@@ -104,7 +104,8 @@ async function newPage({ width = 1280, height = 900, mock = null, downloads = nu
       if (!req.url().startsWith(ORIGIN + '/config.js')) return req.continue();
       const cfg = fs.readFileSync(path.join(root, 'config.js'), 'utf8')
         .replace(/GOOGLE_CLIENT_ID: '[^']*'/, "GOOGLE_CLIENT_ID: ''")
-        .replace(/SHEET_URL: '[^']*'/, "SHEET_URL: ''");
+        .replace(/SHEET_URL: '[^']*'/, "SHEET_URL: ''")
+        .replace(/APPS_SCRIPT_URL: '[^']*'/, "APPS_SCRIPT_URL: ''");
       return req.respond({ status: 200, contentType: 'text/javascript', body: cfg });
     });
   }
@@ -216,7 +217,11 @@ let pngFile = null;
 // ========================================================== CHECK 1 + 6
 try {
   const dl = path.join(out, 'downloads-demo');
-  const page = await newPage({ downloads: dl });
+  // Sign-in and the Apps Script are set up (fake), so sample mode saves a
+  // private draft through "publishDraft".
+  const page = await newPage({ downloads: dl, mock: (body) => body.action === 'publishDraft'
+    ? { body: JSON.stringify({ ok: true, url: 'https://350seattle.org/?p=777', postId: 777, status: 'draft' }) }
+    : { body: JSON.stringify({ ok: false, error: 'That request wasn\'t recognized.' }) } });
   await page.goto(ORIGIN + '/index.html?demo=1', { waitUntil: 'networkidle0' });
   await waitStep(page, 3);
   const tiles0 = await shadowCount(page, '#preview-arrange', '.n350-tile');
@@ -286,12 +291,16 @@ try {
   fs.writeFileSync(path.join(out, 'email-text.txt'), emailText);
   fs.writeFileSync(path.join(out, 'email-clipboard.json'), JSON.stringify(clip, null, 2));
 
-  // publish in sample mode (simulated)
+  // publish in sample mode: signs in, then saves a private draft
   await page.click('#publish-btn');
-  await page.waitForSelector('#confirm-dialog[open]');
+  await page.waitForSelector('#confirm-dialog[open]', { timeout: 15000 });
+  const sampleConfirm = await page.$eval('#confirm-body', (e) => e.textContent);
   await page.click('#confirm-yes');
-  await page.waitForFunction(() => !document.getElementById('publish-result').hidden);
+  await page.waitForFunction(() => !document.getElementById('publish-result').hidden, { timeout: 15000 });
   const pubUrl = await page.$eval('#published-url', (e) => e.value);
+  const sampleMsg = await page.$eval('#messages', (e) => e.textContent);
+  const sampleDraftLabel = await page.evaluate(() => !document.getElementById('draft-badge').hidden);
+  const sentDraft = page.requests.filter((r) => JSON.parse(r.body).action === 'publishDraft').map((r) => JSON.parse(r.body));
 
   const checks = {
     loaded: tiles0 === sample.items.length,
@@ -311,7 +320,12 @@ try {
     emailCopied: /Copied!/.test(emailStatus),
     clipboardHasHtmlAndText: !!(clip.types && clip.types.includes('text/html') && clip.types.includes('text/plain') && /utm_source=everyaction/.test(clip.html)),
     emailTextShowsUrls: /Read more: https:\/\/example\.org\/.*utm_source=everyaction/.test(emailText),
-    samplePublishShowsUrl: pubUrl === 'https://example.org/2026/12/01/dec-26-newsletter/',
+    sampleSavedAsPrivateDraft: pubUrl === 'https://350seattle.org/?p=777' && sampleDraftLabel &&
+      /private draft on the website, called "Sample \(not public\): December 2026"/.test(sampleMsg) &&
+      /only people signed in to WordPress can see it/.test(sampleConfirm),
+    sampleUsesItsOwnRequest: sentDraft.length === 1 && sentDraft[0].slug === 'sample-dec-26-newsletter' &&
+      sentDraft[0].title === 'Sample (not public): December 2026' && typeof sentDraft[0].idToken === 'string' &&
+      !page.requests.some((r) => JSON.parse(r.body).action === 'publish'),
     noPageErrors: !page.consoleLog.some((l) => l.startsWith('PAGEERROR'))
   };
   const failed = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);
@@ -444,7 +458,7 @@ try {
 // ============================================================== CHECK 5
 try {
   const dl = path.join(out, 'downloads-keyboard');
-  const page = await newPage({ downloads: dl });
+  const page = await newPage({ downloads: dl, notSetUp: true });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
   // Step 1 → step 2 (the Sheet) → back to step 1, by keyboard
   await tabTo(page, (f) => f.id === 'to-sheet-btn', 'next to the Sheet');
@@ -547,6 +561,7 @@ try {
   });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
   // Step 1: sign in with the fake Google window
+  const issuedBefore8 = fakeAuth.issued.length; // other checks sign in too
   await page.click('#signin-btn');
   await page.waitForFunction(() => !document.getElementById('signin-status').hidden, { timeout: 15000 });
   const signedInText = await page.$eval('#signin-status', (e) => e.textContent);
@@ -736,7 +751,7 @@ try {
       dom: document.documentElement.outerHTML, inputs, history: history.length };
   });
   // The sign-in proof (ID token) must never appear anywhere on this page.
-  const issued = fakeAuth.issued.slice();
+  const issued = fakeAuth.issued.slice(issuedBefore8);
   const has = (s) => issued.some((t) => String(s).includes(t) || String(s).includes(t.split('.')[2]));
   const leaks = [];
   if (has(page.url()) || has(where.url)) leaks.push('URL');
@@ -762,7 +777,7 @@ try {
   // publishing after the refresh signs in again first
   await page.click('#publish-btn');
   await page.waitForSelector('#confirm-dialog[open]', { timeout: 15000 });
-  const signedInAgain = fakeAuth.issued.length === 2;
+  const signedInAgain = fakeAuth.issued.length - issuedBefore8 === 2;
   await page.keyboard.press('Escape');
   record(8, 'Sign-in proof never in URL, localStorage or console', leaks.length === 0 && sentInBody && plain && signedInOk &&
     afterRefresh.asksToSignIn && afterRefresh.kept && signedInAgain,
