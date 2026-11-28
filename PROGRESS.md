@@ -142,3 +142,6 @@ Builder writes a complete email per issue: masthead + issue title, the board ima
 - [x] tests/apps-script.test.js: runs the .gs code in Node with fake Google/WordPress services (draft only, sample- slug, never touches a published post; normal publish unchanged; sign-in checks)
 - [x] README pointer, commit
 - Result: 43 unit tests (8 new for the backend). The owner still has to paste the two files into the Apps Script project and deploy a new version.
+
+### Apps Script deployment changed (2026-11-28)
+- APPS_SCRIPT_URL now the deployment AKfycbyZ2FKS… (made with "New deployment" after pasting apps-script/*.gs, so it has publishDraft). Checked: public access, JSON, refuses a fake sign-in. The old deployment AKfycbxTWQF4… still runs the old code; the owner can archive it in Manage deployments. Next time, update the existing deployment (pencil → New version) to keep the address.
