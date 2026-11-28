@@ -495,7 +495,7 @@
         : 'Use your @' + (domain || '350') + ' Google account. Nothing about your account is saved.';
     }
     var note = $('#publish-signin-note');
-    if (note) note.hidden = state.demo || signedIn();
+    if (note) note.hidden = signedIn() || (state.demo && !samplePublishesForReal());
     renderSheetPanel();
   }
 
@@ -872,6 +872,9 @@
     if (check.errors.length) {
       publishBtn.setAttribute('aria-disabled', 'true');
       note.textContent = 'Publishing is turned off until the problems in step 4 are fixed. You can still download the HTML to look at it.';
+    } else if (state.demo && samplePublishesForReal()) {
+      publishBtn.removeAttribute('aria-disabled');
+      note.textContent = 'Sample mode: this saves the sample board on the website as a private draft called "' + sampleTitle() + '". It isn\'t public: only people signed in to WordPress can see it.';
     } else if (state.demo) {
       publishBtn.removeAttribute('aria-disabled');
       note.textContent = 'Sample mode: nothing will be sent to the website. You\'ll see what happens after a real publish.';
@@ -879,7 +882,7 @@
       publishBtn.removeAttribute('aria-disabled');
       note.textContent = 'Sends the board to the WordPress site as the post for ' + (state.issue.title || 'this issue') + '. You\'ll be asked to confirm first.';
     }
-    $('#publish-signin-note').hidden = state.demo || signedIn();
+    $('#publish-signin-note').hidden = signedIn() || (state.demo && !samplePublishesForReal());
 
     var draft = !!state.publishedUrl && state.publishedStatus === 'draft';
     if (state.publishedUrl) {
@@ -914,7 +917,7 @@
       if (!btn.dataset.busy) showMessage('error', 'Publishing is turned off until the problems in step 4 are fixed.');
       return;
     }
-    if (!state.demo && !signedIn()) {
+    if ((!state.demo || samplePublishesForReal()) && !signedIn()) {
       signIn().then(openPublishDialog).catch(function (err) {
         showMessage('error', asUserError(err));
       });
@@ -926,7 +929,9 @@
   function openPublishDialog() {
     var dialog = $('#confirm-dialog');
     $('#confirm-body').textContent = state.demo
-      ? 'This is sample mode, so nothing will actually be published. Continue to see what happens after publishing?'
+      ? (samplePublishesForReal()
+        ? 'This saves the sample board on the 350 website as a private draft called "' + sampleTitle() + '". It won\'t be public: only people signed in to WordPress can see it. Doing it again updates the same draft.'
+        : 'This is sample mode, so nothing will actually be published. Continue to see what happens after publishing?')
       : 'This puts "' + (state.issue.title || 'this issue') + '" (' + includedItems().length + ' items) on the 350 website. If this issue was published in the last 45 days, this updates it instead of making a second one.';
     dialog.returnValue = '';
     dialog.showModal();
@@ -942,6 +947,10 @@
   function publish() {
     var btn = $('#publish-btn');
     var fragment = renderBoard(true).fragment;
+    if (state.demo && samplePublishesForReal()) {
+      publishSampleDraft(btn, fragment);
+      return;
+    }
     if (state.demo) {
       state.publishedUrl = sampleBoardUrl();
       state.publishedStatus = 'publish';
@@ -976,6 +985,64 @@
       $('#published-url').focus();
     }).catch(function (err) {
       showMessage('error', asUserError(err) + ' If it keeps failing, use "Download HTML" and paste the board into WordPress yourself.');
+    }).then(function () {
+      setBusy(btn, false);
+      renderShare();
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Sample mode: a private draft on the real website.
+  // Uses its own address (sample-<slug>) and title, so it can never touch
+  // a real issue, and its own request, "publishDraft": an Apps Script
+  // that doesn't know it refuses it, so a sample can't go public by
+  // accident. Only when sign-in and the Apps Script are set up.
+  // ------------------------------------------------------------------
+  function samplePublishesForReal() {
+    return signInConfigured() && N350.isHttpsUrl(String(CONFIG.APPS_SCRIPT_URL || '').trim());
+  }
+
+  function sampleSlug() {
+    var slug = N350.slugify(state.issue && state.issue.slug) || 'newsletter';
+    return ('sample-' + slug).slice(0, 80).replace(/-+$/, '');
+  }
+
+  function sampleTitle() {
+    var t = String((state.issue && state.issue.title) || 'newsletter').replace(/\s*\(sample\)\s*/i, ' ').trim();
+    return 'Sample (not public): ' + t;
+  }
+
+  function publishSampleDraft(btn, fragment) {
+    if (!signedIn()) {
+      showMessage('error', MSG.signInAgain);
+      updateSignInUi();
+      return;
+    }
+    setBusy(btn, true, 'Saving the draft…');
+    callScript({
+      action: 'publishDraft',
+      idToken: credential.idToken,
+      slug: sampleSlug(),
+      title: sampleTitle(),
+      html: fragment
+    }).then(function (data) {
+      if (typeof data.url !== 'string' || !N350.isHttpUrl(data.url)) throw new UserError(MSG.badShape);
+      state.publishedUrl = data.url;
+      state.publishedStatus = 'draft';
+      save();
+      renderShare();
+      if (!isDraft(data.url, data.status)) {
+        showMessage('error', 'The website saved the sample but says it is public, not a draft. In WordPress, find "' + sampleTitle() + '" under Posts and switch it to Draft, then update the Apps Script (see README, "Sample drafts").');
+      } else {
+        showMessage('success', 'Saved the sample as a private draft on the website, called "' + sampleTitle() + '". Only people signed in to WordPress can open the link below. Delete it in WordPress (Posts) when you\'re done.');
+      }
+      $('#published-url').focus();
+    }).catch(function (err) {
+      var msg = asUserError(err);
+      if (/wasn.t recognized/i.test(msg)) {
+        msg = 'The newsletter sheet\'s Apps Script doesn\'t know how to save sample drafts yet, so nothing was sent to the website. It needs a small addition (see README, "Sample drafts").';
+      }
+      showMessage('error', msg);
     }).then(function () {
       setBusy(btn, false);
       renderShare();
