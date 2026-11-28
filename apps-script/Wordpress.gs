@@ -1,0 +1,251 @@
+/**
+ * Wordpress.gs  -  publish a finished board to the 350 website
+ * ------------------------------------------------------------------
+ * Creates (or updates) a WordPress POST for the issue in the "Newsletters"
+ * category, the same place past issues live
+ * (https://350seattle.org/the-latest/filter/category:16/). WordPress gives
+ * the post a dated address such as /2026/12/06/dec-26-newsletter/, so the
+ * address is only known after publishing; it is sent back to the builder.
+ *
+ * Sample drafts: the builder's sample mode calls "publishDraft", which
+ * comes here with draftOnly = true. Then the post is always saved as a
+ * draft (only people signed in to WordPress can see it), its address must
+ * start with "sample-", and a post that is already published is never
+ * changed.
+ *
+ * Uses WordPress's REST API with an application password that belongs to a
+ * dedicated Editor-role user. The password lives only in Script Properties.
+ *
+ * The board is saved inside a "Custom HTML" block. That stops WordPress from
+ * adding its own paragraph and line-break tags into the board's markup.
+ *
+ * Script Properties used here:
+ *   WP_URL               site address, https, no trailing slash  (https://350seattle.org)
+ *   WP_USER              the newsletter user's WordPress username
+ *   WP_APP_PASSWORD      that user's application password (a secret)
+ *   WP_CATEGORY_ID       optional: the Newsletters category ID (default 16)
+ *   WP_STATUS            optional: "publish" (default) or "draft" while testing
+ *   WP_FEATURED_MEDIA_ID optional: ID of an image in the Media Library to use
+ *                        as the featured image of every new issue
+ * ------------------------------------------------------------------
+ */
+
+var WP = {
+  MAX_HTML_CHARS: 2000000,
+  MAX_TITLE_CHARS: 200,
+  MAX_SLUG_CHARS: 80,
+  DEFAULT_CATEGORY_ID: 16,
+  // A published issue older than this is never overwritten (see assertCanUpdate_).
+  MAX_UPDATE_AGE_DAYS: 45,
+  SAMPLE_PREFIX: 'sample-',
+  POST_FIELDS: 'id,link,status,slug,date_gmt'
+};
+
+/* ================================================================
+ * publish (draftOnly = true for the builder's sample drafts)
+ * ================================================================ */
+function publishBoard_(body, user, draftOnly) {
+  draftOnly = draftOnly === true;
+  var slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+  var title = typeof body.title === 'string' ? body.title.trim() : '';
+  var html = typeof body.html === 'string' ? body.html : '';
+
+  if (!slug || slug.length > WP.MAX_SLUG_CHARS || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw apiError_('The issue slug must be lowercase letters, numbers and hyphens only (for example dec-26-newsletter).', false);
+  }
+  if (!title || title.length > WP.MAX_TITLE_CHARS) throw apiError_('The issue needs a title of 200 characters or fewer.', false);
+  if (!html.trim()) throw apiError_('There is no board to publish.', false);
+  if (html.length > WP.MAX_HTML_CHARS) throw apiError_('The board is too large to publish.', false);
+  if (draftOnly && slug.indexOf(WP.SAMPLE_PREFIX) !== 0) {
+    throw apiError_('Sample drafts must use an address starting with "' + WP.SAMPLE_PREFIX + '".', false);
+  }
+  if (/<\s*(script|iframe|object|embed)\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html) || /<!--\s*\/?wp:/i.test(html)) {
+    throw apiError_('The board contains something that isn\'t allowed on the website (script, an embedded frame or WordPress block markers). Use "Download HTML" and ask whoever looks after the website.', false);
+  }
+
+  var cfg = wpConfig_();
+  var status = draftOnly ? 'draft' : cfg.status;
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (e) {
+    throw apiError_('Another publish is in progress. Wait a minute and try again.', false);
+  }
+  try {
+    var existing = findPost_(cfg, slug);
+    var content = wrapHtmlBlock_(html);
+    var post;
+    if (existing) {
+      if (draftOnly && existing.status === 'publish') {
+        throw apiError_('A published post already uses the address "' + slug + '", so the sample was not saved.', false);
+      }
+      assertCanUpdate_(existing, slug);
+      var changes = { title: title, content: content };
+      // Never unpublish a live issue; a draft or scheduled one takes the configured status.
+      if (existing.status !== 'publish') changes.status = status;
+      post = wpRequest_(cfg, 'post', '/posts/' + existing.id, changes);
+    } else {
+      var payload = { title: title, content: content, slug: slug, status: status, categories: [cfg.categoryId] };
+      if (cfg.featuredMedia) payload.featured_media = cfg.featuredMedia;
+      post = wpRequest_(cfg, 'post', '/posts', payload);
+    }
+    if (!post || !post.id || typeof post.link !== 'string' || !/^https?:\/\//i.test(post.link)) {
+      throw apiError_('WordPress answered, but not with the new post\'s address. Check the site, or use "Download HTML".', false);
+    }
+    console.log((draftOnly ? 'Saved sample draft' : 'Published') + ' slug=' + slug + ' id=' + post.id + ' status=' + post.status + ' by=' + user.email);
+    return { ok: true, url: post.link, postId: post.id, status: post.status };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Saves the board as a Custom HTML block so WordPress leaves its markup alone.
+function wrapHtmlBlock_(html) {
+  return '<!-- wp:html -->\n' + html + '\n<!-- /wp:html -->';
+}
+
+// Finds an issue post by its slug, in the Newsletters category only, so a
+// blog post or press release with the same slug is never touched.
+function findPost_(cfg, slug) {
+  var path = '/posts?slug=' + encodeURIComponent(slug) +
+    '&categories=' + cfg.categoryId +
+    '&status=publish,draft,pending,private,future&context=edit&_fields=' + WP.POST_FIELDS;
+  var found = wpRequest_(cfg, 'get', path);
+  return found && found.length ? found[0] : null;
+}
+
+// A forgotten Issue Slug must not overwrite last month's published issue.
+// Re-publishing a recent issue (a correction) is fine.
+function assertCanUpdate_(existing, slug) {
+  if (existing.status !== 'publish') return;
+  var published = new Date(String(existing.date_gmt || '') + 'Z');
+  var ageDays = (Date.now() - published.getTime()) / 86400000;
+  if (isNaN(ageDays) || ageDays > WP.MAX_UPDATE_AGE_DAYS) {
+    var when = isNaN(ageDays) ? 'earlier' : 'on ' + String(existing.date_gmt).slice(0, 10);
+    throw apiError_('An issue with the address "' + slug + '" was already published ' + when + ', so it was left alone. ' +
+      'Change the Issue Slug in the Settings tab (for example dec-26-newsletter) and try again.', false);
+  }
+}
+
+/* ================================================================
+ * WordPress REST helper
+ * ================================================================ */
+function wpConfig_() {
+  var p = PropertiesService.getScriptProperties();
+  var base = String(p.getProperty('WP_URL') || '').trim().replace(/\/+$/, '');
+  var user = String(p.getProperty('WP_USER') || '').trim();
+  var password = String(p.getProperty('WP_APP_PASSWORD') || '');
+  if (!base || !user || !password) {
+    throw apiError_('Publishing isn\'t set up yet (WordPress settings are missing). Use "Download HTML" for now.', false);
+  }
+  if (!/^https:\/\//i.test(base)) throw apiError_('The WordPress address must start with https://.', false);
+  var status = String(p.getProperty('WP_STATUS') || 'publish').trim().toLowerCase();
+  if (status !== 'publish' && status !== 'draft') status = 'publish';
+
+  var categoryText = String(p.getProperty('WP_CATEGORY_ID') || WP.DEFAULT_CATEGORY_ID).trim();
+  if (!/^[1-9][0-9]{0,8}$/.test(categoryText)) throw apiError_('WP_CATEGORY_ID must be a number (the Newsletters category ID).', false);
+  var mediaText = String(p.getProperty('WP_FEATURED_MEDIA_ID') || '').trim();
+  if (mediaText && !/^[1-9][0-9]{0,8}$/.test(mediaText)) throw apiError_('WP_FEATURED_MEDIA_ID must be a number (an image\'s ID in the Media Library).', false);
+
+  return {
+    base: base, user: user, password: password, status: status,
+    categoryId: Number(categoryText),
+    featuredMedia: mediaText ? Number(mediaText) : 0
+  };
+}
+
+function wpRequest_(cfg, method, path, payload) {
+  var options = {
+    method: method,
+    muteHttpExceptions: true,
+    followRedirects: false,
+    headers: { Authorization: 'Basic ' + Utilities.base64Encode(cfg.user + ':' + cfg.password), Accept: 'application/json' }
+  };
+  if (payload) {
+    options.contentType = 'application/json';
+    options.payload = JSON.stringify(payload);
+  }
+  var res;
+  try {
+    res = UrlFetchApp.fetch(cfg.base + '/wp-json/wp/v2' + path, options);
+  } catch (e) {
+    throw apiError_('Couldn\'t reach the website. Try again in a minute, or use "Download HTML".', false);
+  }
+  var code = res.getResponseCode();
+  var data = null;
+  try { data = JSON.parse(res.getContentText()); } catch (e) { /* not JSON */ }
+  if (code >= 200 && code < 300) {
+    if (data === null) throw apiError_('The website answered with something unexpected. Use "Download HTML" and ask whoever looks after the website.', false);
+    return data;
+  }
+  var why = data && typeof data.message === 'string' ? ' (' + data.message.replace(/<[^>]*>/g, '').slice(0, 160) + ')' : '';
+  if (code === 401 || code === 403) {
+    throw apiError_('The website didn\'t accept the newsletter login' + why + '. Whoever looks after the website should check the application password and that the user is an Editor.', false);
+  }
+  if (code === 404) {
+    throw apiError_('The website\'s API wasn\'t found' + why + '. Whoever looks after the website should check the WordPress address.', false);
+  }
+  if (code >= 300 && code < 400) {
+    throw apiError_('The website sent the request somewhere else. Check that WP_URL is the exact address, including https://.', false);
+  }
+  throw apiError_('The website had a problem (error ' + code + ')' + why + '. Try again, or use "Download HTML".', false);
+}
+
+/* ================================================================
+ * Run this by hand from the Apps Script editor (select checkSetup, Run)
+ * after filling in Script Properties. It shows what's still missing and
+ * tests the WordPress login without publishing anything. It logs names
+ * and counts only, never a password.
+ * ================================================================ */
+function checkSetup() {
+  var props = PropertiesService.getScriptProperties();
+  var report = [];
+  var missing = [];
+
+  ['CLIENT_ID', 'WP_URL', 'WP_USER', 'WP_APP_PASSWORD'].forEach(function (k) {
+    if (!String(props.getProperty(k) || '').trim()) missing.push(k);
+  });
+  report.push(missing.length ? 'MISSING Script properties: ' + missing.join(', ') : 'Script properties: all required ones are set.');
+  report.push('DOMAIN: ' + (props.getProperty('DOMAIN') || API.DEFAULT_DOMAIN + ' (default)'));
+
+  // Remember which Sheet this script belongs to (not a secret).
+  try {
+    var active = SpreadsheetApp.getActive();
+    if (active && !props.getProperty('SHEET_ID')) {
+      props.setProperty('SHEET_ID', active.getId());
+      report.push('SHEET_ID: saved from this Sheet.');
+    } else {
+      report.push('SHEET_ID: ' + (props.getProperty('SHEET_ID') ? 'set.' : 'NOT SET (open the script from the Sheet, then run again).'));
+    }
+    var ss = getSpreadsheet_();
+    var tab = ss.getSheetByName(API.RESPONSE_TAB);
+    report.push(tab ? 'Response tab "' + API.RESPONSE_TAB + '": found (' + Math.max(0, tab.getLastRow() - 1) + ' response rows).' : 'Response tab "' + API.RESPONSE_TAB + '": NOT FOUND. Run "Create the Form" first.');
+  } catch (e) {
+    report.push('Sheet check failed: ' + (e && e.error ? e.error : e.message));
+  }
+
+  if (!missing.some(function (k) { return k.indexOf('WP_') === 0; })) {
+    try {
+      var cfg = wpConfig_();
+      var me = wpRequest_(cfg, 'get', '/users/me?context=edit&_fields=id,name,roles');
+      var roles = (me.roles || []).join(', ') || 'none';
+      report.push('WordPress login works as "' + me.name + '" (roles: ' + roles + ').');
+      if (!(me.roles || []).some(function (r) { return r === 'editor' || r === 'administrator'; })) {
+        report.push('WARNING: this user is not an Editor or Administrator, so it probably can\'t publish posts.');
+      }
+      try {
+        var cat = wpRequest_(cfg, 'get', '/categories/' + cfg.categoryId + '?_fields=id,name,slug');
+        report.push('Category found: "' + cat.name + '" (ID ' + cfg.categoryId + '). Issues will be saved with status "' + cfg.status + '".');
+        if (!/newsletter/i.test(String(cat.name) + ' ' + String(cat.slug))) {
+          report.push('WARNING: that category is not named Newsletters. Check WP_CATEGORY_ID.');
+        }
+      } catch (e) {
+        report.push('CATEGORY: could not read category ID ' + cfg.categoryId + '. Check WP_CATEGORY_ID (Newsletters was 16 on the current site). ' + (e && e.error ? e.error : e.message));
+      }
+    } catch (e) {
+      report.push('WordPress check failed: ' + (e && e.error ? e.error : e.message));
+    }
+  }
+  Logger.log(report.join('\n'));
+  return report;
+}

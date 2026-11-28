@@ -194,34 +194,17 @@ In sample mode (**Try with sample data**), **Publish to website** saves the samp
 
 The builder asks for this with its own request, `"action": "publishDraft"`. An Apps Script without the addition below answers "not recognized", and nothing is sent to the website, so a sample can't go public by accident. Until sign-in or the Apps Script is set up, sample mode only pretends to publish.
 
-**Apps Script addition (one time):**
+**Apps Script files (one time):** the full, current backend files live in this repository's `apps-script/` folder. To add sample drafts, replace two files in the Apps Script project attached to the newsletter Sheet (Extensions → Apps Script):
 
-1. In **Api.gs**, in `doPost`, add this line just below the `publish` line:
-   ```js
-       if (body.action === 'publishDraft') return json_(publishBoard_(body, user, true));
-   ```
-2. In **Wordpress.gs**, change the first line of `publishBoard_` to take a third value:
-   ```js
-   function publishBoard_(body, user, draftOnly) {
-   ```
-   and right after the line `if (html.length > WP.MAX_HTML_CHARS) ...`, add:
-   ```js
-     if (draftOnly && slug.indexOf('sample-') !== 0) {
-       throw apiError_('Sample drafts must use an address starting with "sample-".', false);
-     }
-   ```
-3. Still in `publishBoard_`, inside `if (existing) {`, add this as the first lines:
-   ```js
-         if (draftOnly && existing.status === 'publish') {
-           throw apiError_('A published post already uses the address "' + slug + '", so the sample was not saved.', false);
-         }
-   ```
-   then change `changes.status = cfg.status;` to:
-   ```js
-         if (existing.status !== 'publish') changes.status = draftOnly ? 'draft' : cfg.status;
-   ```
-   (replacing the existing `if (existing.status !== 'publish') changes.status = cfg.status;` line), and in the `payload` for a new post change `status: cfg.status` to `status: draftOnly ? 'draft' : cfg.status`.
-4. Save, then **Deploy → Manage deployments → pencil → Version: New version → Deploy**. The web app address stays the same.
+| In the Apps Script editor | Replace its whole contents with |
+|---|---|
+| `Api.gs` | [`apps-script/Api.gs`](apps-script/Api.gs) |
+| `Wordpress.gs` | [`apps-script/Wordpress.gs`](apps-script/Wordpress.gs) |
+| `Setup.gs` | leave it as it is |
+
+Open the file on GitHub, click **Raw**, select all and copy; in the Apps Script editor, open the matching file, select all, paste, and save (Ctrl+S). Then **Deploy → Manage deployments → pencil → Version: New version → Deploy**. The web app address stays the same, and your Script properties (passwords, IDs) aren't touched: they never live in these files.
+
+`tests/apps-script.test.js` runs these files with stand-ins for Google and WordPress, to check publishing, sample drafts and the sign-in checks.
 
 ### One-time setup: signing in with 350 email
 

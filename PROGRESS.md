@@ -137,7 +137,8 @@ Builder writes a complete email per issue: masthead + issue title, the board ima
 - Apps Script addition written in README ("Sample drafts"); the owner pastes it in Api.gs + Wordpress.gs and redeploys. Until then the builder says the script needs updating and sends nothing.
 - Result: 35 unit tests, 13/13 browser checks (check 1 now does a real-backend sample draft against the fake server; check 8 counts only its own sign-ins).
 
-### In progress: full Apps Script files in the repo (requested 2026-11-28)
-- [ ] apps-script/Api.gs and apps-script/Wordpress.gs: the owner's current files (as pasted 2026-11-27) + the publishDraft addition. No secrets (settings stay in Script Properties). Setup.gs unchanged, not copied.
-- [ ] tests/apps-script.test.js: runs the .gs code in Node with fake Google/WordPress services (draft only, sample- slug, never touches a published post; normal publish unchanged; sign-in checks)
-- [ ] README pointer, commit
+### Done: full Apps Script files in the repo (requested 2026-11-28)
+- [x] apps-script/Api.gs and apps-script/Wordpress.gs: the owner's current files (as pasted 2026-11-27) + the publishDraft addition. No secrets (settings stay in Script Properties). Setup.gs unchanged, not copied.
+- [x] tests/apps-script.test.js: runs the .gs code in Node with fake Google/WordPress services (draft only, sample- slug, never touches a published post; normal publish unchanged; sign-in checks)
+- [x] README pointer, commit
+- Result: 43 unit tests (8 new for the backend). The owner still has to paste the two files into the Apps Script project and deploy a new version.
