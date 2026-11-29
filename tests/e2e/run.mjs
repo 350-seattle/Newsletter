@@ -416,6 +416,77 @@ try {
   record(3, 'With JavaScript off, every tile expands and collapses', false, String(e));
 }
 
+// ============================================================= CHECK 14
+// An open tile is a card over the whole board; the × and a click outside
+// the card close it. Pure CSS, so this runs with JavaScript turned off.
+try {
+  const notes = [];
+  let ok = true;
+  for (const width of [1280, 375]) {
+    const page = await newPage({ width, height: 800 });
+    await page.setJavaScriptEnabled(false);
+    await page.goto(ORIGIN + '/__e2e/board-page.html', { waitUntil: 'networkidle0' });
+    // Element handles don't work with JavaScript off; click by position.
+    const last = { click: async () => {
+      const p = await page.evaluate(() => {
+        const all = document.querySelectorAll('summary');
+        const el = all[all.length - 1];
+        el.scrollIntoView({ block: 'center' });
+        const b = el.getBoundingClientRect();
+        return { x: b.left + b.width / 2, y: b.top + Math.min(b.height / 2, 40) };
+      });
+      await page.mouse.click(p.x, p.y);
+    } };
+    const openCount = () => page.evaluate(() => document.querySelectorAll('details[open]').length);
+    const geometry = () => page.evaluate(() => {
+      const d = document.querySelector('details[open]');
+      const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, left: b.left, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; };
+      return { grid: r(document.querySelector('.n350-grid')), body: r(d.querySelector('.n350-body')), panel: r(d.querySelector('.n350-card-panel')),
+        x: r(d.querySelector('.n350-close')), vw: window.innerWidth, vh: window.innerHeight,
+        scrollWidth: document.documentElement.scrollWidth };
+    });
+
+    // Open the lowest tile, so the card has to come into view.
+    await last.click();
+    await sleep(250);
+    const g = await geometry();
+    const covers = Math.abs(g.body.left - g.grid.left) <= 4 && Math.abs(g.body.width - g.grid.width) <= 6 && Math.abs(g.body.top - g.grid.top) <= 4 && g.body.height >= g.grid.height - 6;
+    const inView = g.panel.top >= 0 && g.panel.top < g.vh && g.panel.bottom <= g.vh + 1 && g.panel.left >= 0 && g.panel.right <= g.vw;
+    const xTopRight = g.x.left > g.panel.right - 70 && g.x.bottom <= g.panel.top + 1;
+    await page.screenshot({ path: path.join(out, 'card-open-' + width + '.png') });
+
+    // The × closes it.
+    await page.mouse.click(g.x.left + g.x.width / 2, g.x.top + g.x.height / 2);
+    await sleep(200);
+    const closedByX = (await openCount()) === 0;
+
+    // A click inside the card leaves it open; a click outside closes it.
+    await last.click();
+    await sleep(250);
+    const g2 = await geometry();
+    await page.mouse.click(g2.panel.left + g2.panel.width / 2, g2.panel.top + Math.min(g2.panel.height / 2, 60));
+    await sleep(200);
+    const insideKeepsOpen = (await openCount()) === 1;
+    // Beside the card, level with its middle (away from the board's rounded corners).
+    const outsideX = Math.round((g2.grid.left + 2 + g2.panel.left) / 2);
+    const outsideY = Math.round(Math.max(0, g2.panel.top) + Math.min(g2.panel.height, g2.vh) / 2);
+    const outsideIsBackdrop = outsideX < g2.panel.left && outsideX > g2.grid.left;
+    await page.mouse.click(outsideX, outsideY);
+    await sleep(200);
+    const closedByOutside = (await openCount()) === 0;
+    const noSideScroll = g.scrollWidth <= g.vw;
+
+    const pass = covers && inView && xTopRight && closedByX && insideKeepsOpen && outsideIsBackdrop && closedByOutside && noSideScroll;
+    if (!pass) ok = false;
+    notes.push(`${width}px: covers board ${covers}, card in view ${inView}, × top right ${xTopRight}, × closes ${closedByX}, click inside stays ${insideKeepsOpen}, click outside closes ${closedByOutside}` +
+      (pass ? '' : ' ' + JSON.stringify({ g, outsideX, outsideY })));
+    await page.browserContext().close();
+  }
+  record(14, 'Open tile: card over the board, × and click outside close it (JS off)', ok, notes.join('; ') + '; screenshots card-open-*.png');
+} catch (e) {
+  record(14, 'Open tile: card over the board, × and click outside close it (JS off)', false, String(e && e.stack || e));
+}
+
 // ============================================================== CHECK 4
 try {
   const notes = [];

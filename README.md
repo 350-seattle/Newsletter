@@ -44,6 +44,8 @@ The live preview shows the board as you go. To change any wording, fix it in the
 ### 4. Final check
 You'll see the board exactly as it will be published, a list of problems and warnings, and every link so you can click each one and make sure it works.
 
+On the board, clicking a tile dims the board and opens that team's full update as a card on top, with its picture, the whole blurb and its link button. Close it with the **×** at the card's top right, or by clicking anywhere on the dimmed board outside the card. With a keyboard: Enter opens a tile, Tab reaches its link, and Shift+Tab then Enter closes it. This works on the website with no JavaScript, so WordPress can't strip it out.
+
 ### 5. Publish and share
 Do these in order:
 - **A. Publish to website.** You'll be asked to confirm. Each issue becomes a **post** in the **Newsletters** category on 350seattle.org. WordPress puts the date in a post's address (for example `https://350seattle.org/2026/12/06/dec-26-newsletter/`), so the address only appears once publishing is done, with a **Copy link** button. Publishing the same issue again within 45 days updates that post instead of making a second one; after 45 days the website refuses and says so.

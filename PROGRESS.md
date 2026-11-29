@@ -56,7 +56,7 @@ Replaces the pasted token everywhere.
 
 ## Last known results (browser checks)
 
-All 13 PASS (10 from the brief; 11 Sheet step and 350-only sign-in; 12 publishing as a post; 13 whole EveryAction email). Lighthouse a11y 100/100. 34 unit tests pass. (2026-11-27)
+All 14 PASS (10 from the brief; 11 Sheet step and sign-in; 12 posts and drafts; 13 EveryAction email; 14 open tile as a card over the board). Lighthouse a11y 100/100. 43 unit tests pass. (2026-11-28)
 
 ## Decisions made (approved plan)
 
@@ -146,10 +146,12 @@ Builder writes a complete email per issue: masthead + issue title, the board ima
 ### Apps Script deployment changed (2026-11-28)
 - APPS_SCRIPT_URL now the deployment AKfycbyZ2FKS… (made with "New deployment" after pasting apps-script/*.gs, so it has publishDraft). Checked: public access, JSON, refuses a fake sign-in. The old deployment AKfycbxTWQF4… still runs the old code; the owner can archive it in Manage deployments. Next time, update the existing deployment (pencil → New version) to keep the address.
 
-### In progress: open tile = card over the whole board, × and click-outside to close (requested 2026-11-28)
+### Done: open tile = card over the whole board, × and click-outside to close (requested 2026-11-28)
 No JavaScript allowed in the board, so pure CSS on <details>:
 - `.n350-grid` is the positioning box. When a tile is open, `summary::before` is a dim backdrop over the whole board (clicking it = clicking the summary = closes). `.n350-body` covers the board (pointer-events none) and holds a sticky `.n350-card` (stays in view while scrolling; inner panel scrolls). The × is a visual just above the card's top-right corner with pointer-events none, so a click on it lands on the backdrop and closes. Keyboard: focus ring shows on the × while the summary has focus.
 - The card repeats the image/team/headline (aria-hidden; the summary already says them) + blurb + button. The tile stays in place under the backdrop; no more full-row expansion.
-- [ ] render-board.js body markup; board.css overlay styles (remove old open-tile styles); dist rebuild
-- [ ] tests: unit markup; e2e new check 14 with JS off (card covers the board, card in view for a low tile, × closes, click outside closes, Enter/Space still toggle); screenshots reviewed
-- [ ] README, commit
+- [x] render-board.js body markup; board.css overlay styles (remove old open-tile styles); dist rebuild
+- [x] tests: unit markup; e2e new check 14 with JS off (card covers the board, card in view for a low tile, × closes, click outside closes, Enter/Space still toggle); screenshots reviewed
+- [x] README, commit
+- The card holder runs 100vh past the board bottom so a card from a low tile fits on a phone screen (it may overlap content just below the board while open). The board corners are rounded, so clicks in the very corners hit the panel, not the backdrop.
+- Result: 43 unit tests; 14/14 browser checks (new check 14 at 1280 and 375 px, JS off). Screenshots reviewed. Lighthouse a11y still 100.
