@@ -132,6 +132,7 @@
   background: var(--n350-foggy-seattle);
   border: 2px solid var(--n350-border);
   border-radius: 28px;
+  position: relative;
 }
 
 .n350-board .n350-tile {
@@ -322,100 +323,138 @@
   font-size: 1.35rem;
 }
 
-/* ---- Open tile: full row, Clean Ocean panel (reference "pop out") ---- */
-.n350-board .n350-tile:has(> .n350-details[open]) {
-  grid-column: 1 / -1;
+/* ---- Open tile: a card over the whole board ----
+   No JavaScript: each tile is a <details>. When one is open:
+   - its summary's ::before dims the whole board. A click there is a click
+     on the summary, which closes the tile ("click outside the card");
+   - its body becomes a card on top, kept in view while the page scrolls;
+   - the × sits just above the card's top-right corner and lets clicks
+     through to the dimmed board, so clicking it closes the tile too.
+   The tile itself stays where it was, under the dimmed layer. */
+.n350-board .n350-grid:has(> .n350-tile > .n350-details[open]) {
+  min-height: 560px;
 }
 
-.n350-board .n350-details[open] {
+.n350-board .n350-details[open] > .n350-summary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 26px;
+  background: rgba(16, 20, 40, 0.62);
+  cursor: pointer;
+}
+
+.n350-board .n350-body {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.n350-board .n350-card {
+  position: sticky;
+  top: 8px;
+  max-width: 760px;
+  margin: 8px auto 0;
+  padding-top: 54px;
+}
+
+.n350-board .n350-close {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--n350-paper);
+  color: var(--n350-no-more-coal);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+/* Keyboard: while the tile's summary has focus, the ring shows on the ×
+   (pressing Enter or Space there closes the card). */
+.n350-board .n350-details[open] > .n350-summary:focus-visible ~ .n350-body .n350-close {
+  outline: 3px solid var(--n350-paper);
+  outline-offset: 3px;
+}
+
+.n350-board .n350-card-panel {
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  border-radius: 16px;
   background: var(--n350-clean-ocean);
   color: var(--n350-paper);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  font-size: 1rem;
+  line-height: 1.6;
+  text-align: left;
+  pointer-events: auto;
 }
 
-.n350-board .n350-details[open] > .n350-summary {
+.n350-board .n350-card-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
-  min-height: 0;
-  padding: 20px 20px 4px;
-  text-align: left;
+  margin: 0 0 14px;
 }
 
-/* White ring inside the blue panel (6.7:1) */
-.n350-board .n350-details[open] > .n350-summary:focus-visible {
-  outline: 3px solid var(--n350-paper);
-  outline-offset: -3px;
-}
-
-.n350-board .n350-details[open] .n350-media,
-.n350-board .n350-details[open] .n350-media img {
-  background: transparent;
+.n350-board .n350-card-head img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  object-fit: contain;
   border-radius: 10px;
 }
 
-.n350-board .n350-details[open] .n350-media img {
-  aspect-ratio: auto;
-  max-height: 340px;
-  object-fit: contain;
-}
-
-.n350-board .n350-details[open] .n350-caption {
-  padding: 0;
-}
-
-.n350-board .n350-details[open] .n350-meta {
-  color: var(--n350-off-white);
-}
-
-.n350-board .n350-details[open] .n350-team {
+.n350-board .n350-card-team {
   display: block;
   margin: 0 0 6px;
   font-family: var(--n350-font-header);
   font-weight: 400;
-  font-size: clamp(1.7rem, 5cqi, 2.6rem);
+  font-size: clamp(1.6rem, 5cqi, 2.4rem);
   line-height: 1.05;
   letter-spacing: -0.01em;
-  text-transform: none;
   color: var(--n350-paper);
+  overflow-wrap: anywhere;
 }
 
-.n350-board .n350-details[open] .n350-sep {
-  display: none;
-}
-
-.n350-board .n350-details[open] .n350-headline {
+.n350-board .n350-card-meta {
   display: block;
-  -webkit-line-clamp: none;
-  overflow: visible;
-  margin-top: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--n350-off-white);
+}
+
+.n350-board .n350-card-headline {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--n350-font-header);
+  font-weight: 400;
   font-size: 1.3rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
-.n350-board .n350-details[open] .n350-toggle {
-  color: var(--n350-paper);
-}
-
-.n350-board .n350-details[open] .n350-toggle-open {
-  display: none;
-}
-
-.n350-board .n350-details[open] .n350-toggle-close {
-  display: inline;
-}
-
-.n350-board .n350-body {
-  padding: 12px 20px 24px;
-  font-size: 1rem;
-  line-height: 1.6;
-}
-
-.n350-board .n350-body p {
+.n350-board .n350-card-text p {
   margin: 0 0 0.9em;
   max-width: 68ch;
 }
 
-.n350-board .n350-body a {
+.n350-board .n350-card-text a {
   color: var(--n350-paper);
 }
 
@@ -434,7 +473,7 @@
   text-decoration: none;
 }
 
-.n350-board .n350-body a.n350-button {
+.n350-board .n350-card-text a.n350-button {
   color: var(--n350-clean-ocean);
 }
 
@@ -481,13 +520,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .n350-board .n350-details[open] > .n350-summary {
+  .n350-board .n350-card-head--image {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 24px;
-  }
-
-  .n350-board .n350-tile--text .n350-details[open] > .n350-summary {
-    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
 }
 

@@ -133,7 +133,7 @@ test('tiles use <details>/<summary> with the required content', () => {
     assert.match(tile, /class="n350-team"/);
     assert.match(tile, /class="n350-category"/);
     assert.match(tile, /class="n350-headline"/);
-    assert.match(tile, /<div class="n350-body"><p>/);
+    assert.match(tile, /<div class="n350-card-text"><p>/);
     assert.match(tile, /class="n350-button"/);
   });
   assert.equal((html.match(/n350-tile--text/g) || []).length, 1, 'one tile without an image');

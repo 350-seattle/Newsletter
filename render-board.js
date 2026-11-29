@@ -364,11 +364,24 @@
                 (item.team && item.category ? '<span class="n350-sep" aria-hidden="true">·</span>' : '') +
                 '<span class="n350-category">' + escapeHtml(item.category) + '</span></span>' +
               '<span class="n350-headline">' + escapeHtml(item.headline) + '</span>' +
-              '<span class="n350-toggle" aria-hidden="true"><span class="n350-toggle-open">Read the update +</span>' +
-                '<span class="n350-toggle-close">Close &minus;</span></span>' +
+              '<span class="n350-toggle" aria-hidden="true"><span class="n350-toggle-open">Read the update +</span></span>' +
             '</span>' +
           '</summary>' +
-          '<div class="n350-body">' + paragraphs(item.blurb) + button + '</div>' +
+          // The card that covers the board when the tile is open. Its top
+          // repeats the tile for sighted readers; screen readers already
+          // heard it in the summary, so that part is hidden from them.
+          '<div class="n350-body"><div class="n350-card">' +
+            '<span class="n350-close" aria-hidden="true">&times;</span>' +
+            '<div class="n350-card-panel">' +
+              '<div class="n350-card-head' + (hasImage ? ' n350-card-head--image' : '') + '" aria-hidden="true">' +
+                (hasImage ? '<img src="' + escapeHtml(imageUrl.toString()) + '" alt="" loading="lazy" decoding="async">' : '') +
+                '<div><span class="n350-card-team">' + escapeHtml(item.team) + '</span>' +
+                  '<span class="n350-card-meta">' + escapeHtml(item.category) + '</span>' +
+                  '<span class="n350-card-headline">' + escapeHtml(item.headline) + '</span></div>' +
+              '</div>' +
+              '<div class="n350-card-text">' + paragraphs(item.blurb) + button + '</div>' +
+            '</div>' +
+          '</div></div>' +
         '</details>' +
       '</li>'
     );
