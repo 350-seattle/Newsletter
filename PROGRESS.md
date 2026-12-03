@@ -172,3 +172,9 @@ Stages (commit after each):
 - Interpretations: step 5 already had part E (whole email), so "After the email goes out" is part F. markSent sends the blurbs included on the board (not left-out ones). "Start a new issue" sets issueOpens to the browser's date. reminderPreview subject/body are shown as given, labelled "shown for the first team". Server error text has email addresses removed before it is shown.
 - Fixes found while testing: date fields lost their focus ring on Chrome's calendar button (now focus-within); hidden screen-reader labels in the teams table widened the page on phones (table boxes are now position: relative); checklist text wrapped under its mark on phones.
 - Result (2026-12-03): 64 unit tests, 20/20 browser checks (15-20 new). Lighthouse accessibility 100 on the Setup page. The backend setup actions still need building in Apps Script to the contract (README appendix).
+
+### In progress: no sample mode on the Setup page (requested 2026-12-03)
+User chose "Setup page only". Setup always talks to the real Apps Script (sign-in, then "me" decides). "Try with sample data" stays for the five steps.
+- [ ] app.js: callAdmin never uses the fake; refreshMe/currentYou/updateAdminUi use the real "me" only; step 5F in sample mode never calls the backend (sample row ids could match real rows) and says nothing was changed
+- [ ] setup.js + index.html: remove the sample banner and isDemo checks; index.html stops loading setup-fake.js (tests still use it in Node)
+- [ ] tests: check 20 becomes "sample mode doesn't reach Setup data" + keyboard/Lighthouse/phone on the real (fake-backend) Setup page; README; commit
