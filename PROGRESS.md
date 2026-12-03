@@ -56,7 +56,7 @@ Replaces the pasted token everywhere.
 
 ## Last known results (browser checks)
 
-All 14 PASS (10 from the brief; 11 Sheet step and sign-in; 12 posts and drafts; 13 EveryAction email; 14 open tile as a card over the board). Lighthouse a11y 100/100. 43 unit tests pass. (2026-11-28)
+All 20 PASS (10 from the brief; 11 Sheet and sign-in; 12 posts and drafts; 13 EveryAction email; 14 card over the board; 15-20 Setup and reminders). Lighthouse a11y 100/100 (preview, board, Setup page). 64 unit tests pass. (2026-12-03)
 
 ## Decisions made (approved plan)
 
@@ -156,7 +156,7 @@ No JavaScript allowed in the board, so pure CSS on <details>:
 - The card holder runs 100vh past the board bottom so a card from a low tile fits on a phone screen (it may overlap content just below the board while open). The board corners are rounded, so clicks in the very corners hit the panel, not the backdrop.
 - Result: 43 unit tests; 14/14 browser checks (new check 14 at 1280 and 375 px, JS off). Screenshots reviewed. Lighthouse a11y still 100.
 
-### In progress: Setup and reminders area (requested 2026-12-03)
+### Done: Setup and reminders area (2026-12-03)
 Admins run the Sheet, Form, teams, sections and reminders from the builder. Backend contract in the prompt (README appendix once done). Builder side only; proven with a fake backend.
 Design:
 - `setup-helpers.js` (UMD `N350Setup`, pure): slug from title, email-list parsing, team/issue/reminder/section validation, placeholder rendering. Unit tested.
@@ -168,4 +168,7 @@ Stages (commit after each):
 - [x] B. setup-fake.js + unit tests (5 tests)
 - [x] C. markup, styles, setup.js, app.js wiring, part F (smoke-tested in sample mode)
 - [x] D. (20/20 browser checks) e2e: fake endpoint on setup-fake.js; new checks for admin/non-admin, get-started, teams/Form, reminders (preview/cancel/confirm once/needsForce/test/automatic), markSent, forbidden/reauth, arrangement kept; Lighthouse on the setup page; keyboard path
-- [ ] E. app-safety tests for emails (storage, URL, console, errors); README + contract appendix; commit, push
+- [x] E. app-safety tests for emails (storage, URL, console, errors); README + contract appendix; commit, push
+- Interpretations: step 5 already had part E (whole email), so "After the email goes out" is part F. markSent sends the blurbs included on the board (not left-out ones). "Start a new issue" sets issueOpens to the browser's date. reminderPreview subject/body are shown as given, labelled "shown for the first team". Server error text has email addresses removed before it is shown.
+- Fixes found while testing: date fields lost their focus ring on Chrome's calendar button (now focus-within); hidden screen-reader labels in the teams table widened the page on phones (table boxes are now position: relative); checklist text wrapped under its mark on phones.
+- Result (2026-12-03): 64 unit tests, 20/20 browser checks (15-20 new). Lighthouse accessibility 100 on the Setup page. The backend setup actions still need building in Apps Script to the contract (README appendix).

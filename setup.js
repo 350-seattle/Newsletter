@@ -260,7 +260,7 @@
         var li = el('li', { className: s.done ? 'is-done' : '' }, [
           el('span', { className: 'nb-check-mark', 'aria-hidden': 'true', text: s.done ? '✓' : '' }),
           el('span', { className: 'nb-sr', text: s.done ? 'Done: ' : 'To do: ' }),
-          el('span', { text: s.text })
+          el('span', { className: 'nb-check-text', text: s.text })
         ]);
         if (i === 0 && !s.done) {
           li.appendChild(button('start-build-tabs', 'Build the Sheet\'s tabs', 'nb-btn--small', function () {

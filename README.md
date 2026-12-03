@@ -60,8 +60,33 @@ Do these in order:
   4. Click **Copy email HTML** (or **Download email HTML**), and paste it into the email's HTML editor in EveryAction. **Preview the email** shows how it will look.
 
   EveryAction adds its own footer and unsubscribe link. Every link carries tracking tags: the image `utm_content=preview-image`, the button `utm_content=newsletter-button`, and each **Read more** `utm_content=<team>-<item id>`.
+- **F. After the email goes out.** Once the EveryAction email has been sent, click **Mark these blurbs as sent** and confirm. The blurbs on this board are marked as sent in the Sheet, so they don't show up again in the next issue. They stay in the Sheet. The builder says how many were marked.
 
 The links include tracking tags (`utm_...`) so EveryAction and the website can show which items people clicked. Don't remove them.
+
+---
+
+## Setup and reminders (newsletter admins)
+
+The one-time technical setup (the code, the Apps Script deployment, Google sign-in and the WordPress connection) is done once by whoever maintains the builder. **Everything after that happens in the builder**: you never need to open Apps Script, and rarely the Sheet itself.
+
+Newsletter admins see a **Setup and reminders** button in the top bar after signing in. Everyone else doesn't see it, and opening the page's address shows "Only newsletter admins can use this page." Your arrangement in the five steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
+
+- **Get started**: a checklist for a brand-new Sheet (build the Sheet's tabs, add a team, create the Form, fill in the issue). It disappears once everything is done.
+- **This issue**: the issue's title, its web address name (filled in from the title, like `dec-26-newsletter`; you can change it) and the submission deadline. **Start a new issue** saves these and starts the issue today: last issue's blurbs stay in the Sheet, and only updates sent from today on count for this issue.
+- **Submission Form**: create the Google Form teams use (once you have a team). Then it shows the Form's link to share, with a **Copy** button, and whether it's open; you can close it and reopen it.
+- **Teams**: one row per team, with lead names and lead emails (several go in one box, separated by commas, up to 5 emails) and **Active**. Untick Active to pause a team without deleting it. The last column shows whether the team has sent an update for this issue. Saving also updates the Form's team list, and says if that didn't work.
+- **Sections**: up to 15 suggestions for the Form's Category question. People filling in the Form can still type any section name.
+- **Reminders**: how many days before the deadline the first reminder (to every active team) and the final reminder (only to teams that haven't sent an update) go out, who gets a summary, and the email's subject and message. You can use `{team}`, `{leadNames}`, `{deadline}`, `{issueTitle}` and `{formLink}`; the preview shows the message for the first team. Then:
+  - **Automatic reminders** on or off, with the next time they'll run.
+  - **Send me a test** sends the reminder to your own address only.
+  - **Send first reminder now** and **Send final reminder now** always show a preview first: the message, every team and email address it goes to, who is skipped and why (for example "No lead email"), and how many emails are left today. The button says how many emails will go out. If that reminder already went out for this issue, you're asked a second time before it's sent again.
+  - A table of each team's status and the last 20 reminders.
+- **Who can use this page**: the admin email list.
+
+In sample mode (**Try with sample data**) the Setup page uses made-up teams and settings so you can click through everything. A banner says so: nothing is saved and no emails are sent.
+
+Lead emails, lead names and admin emails are shown on this page only. The builder never saves them in the browser, never puts them in its address, and never writes them to a log. All email is sent by the Apps Script, only to the addresses saved in the Sheet.
 
 ---
 
@@ -158,6 +183,10 @@ Plain HTML, CSS and JavaScript: no framework, no build step, nothing loaded from
 | File | What it does |
 |---|---|
 | `index.html`, `app.js`, `styles/app.css` | The builder pages and behavior |
+| `setup.js` | The Setup and reminders page (admins only, at `#setup`) |
+| `setup-helpers.js` | Pure helpers for that page: slug from title, email lists, validation, placeholders |
+| `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used by sample mode and the browser tests. Sends nothing. |
+| `apps-script/` | The backend's Api.gs and Wordpress.gs (the setup and reminder actions are being built separately to the contract in the appendix) |
 | `render-board.js` | Pure function: issue + items in, board HTML and CSS out (also UTM tagging, validation, email removal). Runs in the browser and in Node. |
 | `styles/board.css` | The board's look; the single place for brand colors and fonts |
 | `config.js` | Settings (no secrets) |
@@ -240,10 +269,75 @@ Then open http://localhost:8000/?demo=1 (Node users can run `npx http-server -p 
 
 ```
 node tools/build-dist.js            # regenerate dist/ after changing board.css or config.js
-node --test tests/                  # unit tests: board safety, UTM rules, no-console/no-storage rules
+node --test tests/                  # unit tests: board safety, UTM rules, setup helpers, privacy rules
 cd tests/e2e
 npm install                         # once; dev-only (puppeteer-core, lighthouse)
-node run.mjs                        # 10 browser acceptance checks, using installed Chrome
+node run.mjs                        # 20 browser checks, using installed Chrome and a fake backend
 ```
 
 The browser checks write screenshots, the PNG and Lighthouse reports to `tests/e2e/output/` (not committed). Set `CHROME_PATH` if Chrome is somewhere unusual. Progress notes for ongoing work are in `PROGRESS.md`.
+
+---
+
+## Appendix: backend contract for Setup and reminders
+
+For whoever maintains the Apps Script. Same transport as the other actions: a `POST` to `APPS_SCRIPT_URL` with `Content-Type: text/plain` and a JSON body with `action` and `idToken`. Every reply is `{ok:true, ...}` or `{ok:false, error:"plain words", reauth?:true, forbidden?:true}`. `reauth` makes the builder ask for a new sign-in; `forbidden` shows "Only newsletter admins can do that." **The server decides who is an admin**; the builder hiding the page is only for convenience. Error text should never include an email address (the builder also removes any it finds).
+
+| Action | Who | Send | Reply (besides `ok`) |
+| --- | --- | --- | --- |
+| `me` | any 350 account | nothing | `you:{email, isAdmin}` |
+| `adminState` | admin | nothing | `sheet`, `form`, `settings`, `teams`, `sections`, `reminders` (below) |
+| `buildTabs` | admin | nothing | `created:[tab names]` (only creates missing tabs) |
+| `saveSettings` | admin | `settings:{...any of the fields below}` | `settings` |
+| `saveTeams` | admin | `teams:[{name, leadNames, leadEmails, active}]` | `teams`, `formUpdated:bool`, `warning?` |
+| `saveSections` | admin | `sections:["Events", ...]` | `sections`, `formUpdated:bool`, `warning?` |
+| `createForm` | admin | nothing | `url`, `warnings:[...]` |
+| `setFormOpen` | admin | `open:bool` | `accepting:bool` |
+| `reminderPreview` | admin | `kind:"first"` or `"final"` | `subject`, `body`, `recipients:[{team, emails:[...]}]`, `skipped:[{team, reason}]`, `alreadySent:{when}` or null, `quotaLeft` |
+| `sendReminders` | admin | `kind`, `force?:bool` | `sent:[{team, emails}]`, `skipped`, `failed:[{team, error}]`, `summarySentTo` |
+| `sendTestReminder` | admin | nothing | `sentTo` (always the signed-in person's own address) |
+| `setAutomaticReminders` | admin | `on:bool` | `automatic:bool`, `nextRun` |
+| `markSent` | any 350 account | `items:[{id, headline}]` from the loaded blurbs | `marked:n`, `skipped:n` |
+
+The `items` reply also carries `you:{email, isAdmin}`; if it's missing, the builder treats the person as not an admin. `sendReminders` replies `{ok:false, needsForce:true, error:"First reminders were already sent on Dec 6."}` when that kind already went out for this issue; the builder resends with `force:true` only after a second, separate confirmation.
+
+`adminState` shapes (dates are `yyyy-mm-dd`; times are display strings already in the Sheet's time zone; the builder does no time zone maths):
+
+```json
+{
+  "ok": true,
+  "sheet": { "tabsBuilt": true },
+  "form": { "exists": true, "url": "https://forms.gle/example", "accepting": true },
+  "settings": {
+    "issueTitle": "December 2026",
+    "issueSlug": "dec-26-newsletter",
+    "deadline": "2026-12-11",
+    "issueOpens": "2026-12-01",
+    "coordinatorEmail": "news@example.org",
+    "firstReminderDays": 5,
+    "finalReminderDays": 1,
+    "reminderSubject": "{issueTitle}: your update is due {deadline}",
+    "reminderBody": "Hi {leadNames},\n\nPlease send {team}'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!",
+    "adminEmails": "one@example.org, two@example.org"
+  },
+  "teams": [
+    { "name": "Climate Action", "leadNames": "Ana, Ben", "leadEmails": "ana@example.org, ben@example.org", "active": true, "submitted": false, "lastSubmitted": "" }
+  ],
+  "sections": ["Events", "Action Alerts"],
+  "reminders": {
+    "automatic": false,
+    "nextRun": "",
+    "quotaLeft": 1480,
+    "log": [ { "when": "2026-12-06 9:00 AM", "kind": "first", "team": "Climate Action", "result": "sent", "by": "automatic" } ]
+  }
+}
+```
+
+The reminder placeholders are `{team}`, `{leadNames}`, `{deadline}`, `{issueTitle}` and `{formLink}`. `submitted` means the team has sent at least one response since `issueOpens`. "Start a new issue" sends `saveSettings` with `issueOpens` set to the browser's date that day (`yyyy-mm-dd`).
+
+How the builder uses it, and what it relies on:
+- The browser never sends email and never chooses recipients: teams are saved with `saveTeams`, and `sendReminders` sends only `kind` (and `force`), so the server sends to what it has saved.
+- `reminderPreview`'s `subject` and `body` are shown as plain text, as given; the builder labels them "Shown for the first team".
+- The Form's edit address is never sent to or shown by the builder; only the public `url`.
+- `markSent` gets the ids and headlines of the blurbs included on the board (not the ones left out), so left-out blurbs can come back in a later issue.
+- `setup-fake.js` is a working reference of these replies (it's what sample mode and the tests use).

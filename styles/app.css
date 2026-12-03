@@ -1010,6 +1010,11 @@ main.nb-wrap {
   font-weight: 700;
 }
 
+.nb-check-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .nb-checklist li.is-done .nb-check-mark {
   background: var(--nb-ocean);
 }
