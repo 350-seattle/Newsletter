@@ -1,14 +1,14 @@
 /*
- * setup.js: the "Setup and reminders" page (admins only).
+ * setup.js: the "Setup and reminders" page (anyone signed in).
  *
  * app.js creates it with N350SetupPage.create(api) and shows it at #setup.
- * Everything goes through api.call(action, payload): the real Apps Script
- * when signed in, or the in-memory fake (setup-fake.js) in sample mode.
+ * Everything goes through api.call(action, payload): the real Apps Script,
+ * which reads and writes the newsletter Sheet (apps-script/Admin.gs).
  *
  * Rules this file follows:
  * - Text from the Sheet (team names, lead names, emails) only ever goes
  *   into the page with textContent or input values, never innerHTML.
- * - Lead emails, lead names and admin emails are never stored (no
+ * - Lead emails and lead names are never stored (no
  *   localStorage/sessionStorage), never put in the address bar, never
  *   logged, and never put into a status or error message.
  * - The browser never sends email and never decides who gets one: it
@@ -179,16 +179,15 @@
         gate.appendChild(el('p', { role: 'status', text: 'Checking your account…' }));
       } else {
         gate.appendChild(el('p', { className: 'nb-gate-title', text: 'Only newsletter admins can use this page.' }));
-        gate.appendChild(el('p', { text: 'If you need to use it, ask a newsletter admin to add your 350 email under "Who can use this page".' }));
+        gate.appendChild(el('p', { text: 'The newsletter Sheet refused your account. Ask whoever looks after the builder.' }));
         gate.appendChild(el('a', { href: '#steps', text: 'Back to the newsletter steps' }));
       }
     }
 
     function enter() {
-      byId('setup-demo-banner').hidden = !api.isDemo();
       // Anyone signed in with a 350 email can use this page. If the Apps
       // Script refuses (forbidden), load() shows "Only newsletter admins…".
-      if (!api.isDemo() && !api.signedIn()) { showGate('signin'); return; }
+      if (!api.signedIn()) { showGate('signin'); return; }
       byId('setup-gate').hidden = true;
       byId('setup-body').hidden = false;
       if (!data || !anyDirty()) load();
@@ -232,7 +231,6 @@
       renderTeams();
       renderSections();
       renderReminders();
-      renderAdmins();
     }
 
     // ----------------------------------------------------------------
@@ -841,47 +839,6 @@
           return;
         }
         status('sec-reminders', errorText(err), 'error');
-      });
-    }
-
-    // ----------------------------------------------------------------
-    // Who can use this page
-    // ----------------------------------------------------------------
-    function renderAdmins() {
-      var c = clear(content('sec-admins'));
-      c.appendChild(field({ id: 'admin-emails', label: 'Admin emails', textarea: true, rows: 3, spellcheck: false, value: data.settings.adminEmails,
-        help: 'Only these 350 accounts can open Setup and reminders. Separate several with commas.',
-        onInput: function () { setDirty('sec-admins', true); } }));
-      c.appendChild(el('div', { className: 'nb-setup-actions' }, [button('admins-save', 'Save admins', '', saveAdmins)]));
-    }
-
-    function saveAdmins() {
-      var btn = this;
-      if (blocked(btn)) return;
-      var text = byId('admin-emails').value;
-      var problem = H.validateAdmins(text);
-      fieldMessage('admin-emails', problem);
-      if (problem) { status('sec-admins', 'Fix the list, then save again.', 'error'); byId('admin-emails').focus(); return; }
-      var list = H.parseEmailList(text).emails;
-      var me = (api.you() || {}).email || '';
-      var dropsMe = !api.isDemo() && me && !list.some(function (e) { return e.toLowerCase() === me.toLowerCase(); });
-      var go = dropsMe ? api.confirm({
-        title: 'Remove yourself?',
-        body: [el('p', { text: 'Your own account isn\'t in this list, so you won\'t be able to open this page after saving.' })],
-        confirmText: 'Save anyway',
-        returnFocus: btn
-      }) : Promise.resolve(true);
-      go.then(function (ok) {
-        if (!ok) return;
-        run(btn, 'sec-admins', 'Saving…', 'saveSettings', { settings: { adminEmails: list.join(', ') } }).then(function (r) {
-          if (!r.reply) return;
-          data.settings = r.reply.settings || data.settings;
-          setDirty('sec-admins', false);
-          renderAdmins();
-          status('sec-admins', 'Saved.', 'ok');
-          byId('admins-save').focus();
-          if (dropsMe) api.refreshMe();
-        });
       });
     }
 

@@ -180,3 +180,10 @@ The owner asked to go back: without sample mode the Setup link only shows for ad
 Owner: "Anyone signed in is an admin." The builder shows the Setup link and page to every signed-in 350 account (and in sample mode), without waiting for "me". If the Apps Script still refuses an action (forbidden), the page says so.
 - [x] app.js updateAdminUi: signed in or sample mode; setup.js gate: only "sign in first"; server forbidden still shows the plain message
 - [x] tests (unit 64/64, browser 20/20): check 15 becomes "any signed-in account gets Setup; a server refusal is shown"; README; commit
+
+### Done: Setup uses the real Sheet; no sample mode, no admin list (2026-12-03)
+Owner: "remove the who can use it and sample mode. Populate setup and reminders with the actual sheet values."
+- [x] Setup page: removed "Who can use this page" and its sample-mode banner/fake; setup-fake.js is no longer loaded by the page (browser tests still use it as the fake Apps Script). The Setup link shows only when signed in. Builder sample mode (five steps) is unchanged; "Mark as sent" in sample mode changes nothing.
+- [x] apps-script/Admin.gs (new): every Setup action against the real Sheet layout from Setup.gs (Teams: Team Name/Lead Name/Lead Email/Active; Lists: Category; Settings rows; linked Form; Reminder Log tab). Any verified 350 account may use it. Api.gs routes to it and passes needsForce; items reply carries you.isAdmin=true. apps-script/Setup.gs added to the repo (the owner's current copy).
+- [x] tests/admin-gs.test.js (12 tests, fake Sheet in the real layout); browser checks 17 and 20 updated. Unit 76/76, browser 20/20.
+- [ ] Owner: add Admin.gs, replace Api.gs, run authorizeAdmin once, deploy a New version (same URL).

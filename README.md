@@ -70,7 +70,7 @@ The links include tracking tags (`utm_...`) so EveryAction and the website can s
 
 The one-time technical setup (the code, the Apps Script deployment, Google sign-in and the WordPress connection) is done once by whoever maintains the builder. **Everything after that happens in the builder**: you never need to open Apps Script, and rarely the Sheet itself.
 
-Anyone signed in with a 350 Seattle email sees a **Setup and reminders** button in the top bar (so does anyone trying sample mode). Opening the page's address while signed out asks you to sign in first. If the Apps Script ever refuses someone, the page says "Only newsletter admins can use this page." Your arrangement in the five steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
+Anyone signed in with a 350 Seattle email sees a **Setup and reminders** button in the top bar. Opening the page's address while signed out asks you to sign in first. If the Apps Script ever refuses someone, the page says "Only newsletter admins can use this page." Your arrangement in the five steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
 
 - **Get started**: a checklist for a brand-new Sheet (build the Sheet's tabs, add a team, create the Form, fill in the issue). It disappears once everything is done.
 - **This issue**: the issue's title, its web address name (filled in from the title, like `dec-26-newsletter`; you can change it) and the submission deadline. **Start a new issue** saves these and starts the issue today: last issue's blurbs stay in the Sheet, and only updates sent from today on count for this issue.
@@ -82,11 +82,9 @@ Anyone signed in with a 350 Seattle email sees a **Setup and reminders** button 
   - **Send me a test** sends the reminder to your own address only.
   - **Send first reminder now** and **Send final reminder now** always show a preview first: the message, every team and email address it goes to, who is skipped and why (for example "No lead email"), and how many emails are left today. The button says how many emails will go out. If that reminder already went out for this issue, you're asked a second time before it's sent again.
   - A table of each team's status and the last 20 reminders.
-- **Who can use this page**: the admin email list.
+The page always shows and saves the real newsletter Sheet: **Teams** is the Sheet's Teams tab (Team Name, Lead Name, Lead Email, Active), **Sections** is the Lists tab, and **This issue** and **Reminders** are rows on the Settings tab (rows the Sheet doesn't have yet, like Issue Opens and Final Reminder Days, are added the first time you save). There is no sample mode here: **Try with sample data** only covers the five newsletter steps. Reminders that go out are listed on a **Reminder Log** tab (team names only, no emails). This needs `Admin.gs` in the Apps Script (see "Apps Script files" below).
 
-In sample mode (**Try with sample data**) the Setup page uses made-up teams and settings so you can click through everything. A banner says so: nothing is saved and no emails are sent.
-
-Lead emails, lead names and admin emails are shown on this page only. The builder never saves them in the browser, never puts them in its address, and never writes them to a log. All email is sent by the Apps Script, only to the addresses saved in the Sheet.
+Lead emails and lead names are shown on this page only. The builder never saves them in the browser, never puts them in its address, and never writes them to a log. All email is sent by the Apps Script, only to the addresses saved in the Sheet.
 
 ---
 
@@ -183,9 +181,9 @@ Plain HTML, CSS and JavaScript: no framework, no build step, nothing loaded from
 | File | What it does |
 |---|---|
 | `index.html`, `app.js`, `styles/app.css` | The builder pages and behavior |
-| `setup.js` | The Setup and reminders page (anyone signed in, at `#setup`) |
+| `setup.js` | The Setup and reminders page (anyone signed in, at `#setup`; reads and writes the real Sheet) |
 | `setup-helpers.js` | Pure helpers for that page: slug from title, email lists, validation, placeholders |
-| `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used by sample mode and the browser tests. Sends nothing. |
+| `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used by the browser tests. Sends nothing. |
 | `apps-script/` | The backend's Api.gs and Wordpress.gs (the setup and reminder actions are being built separately to the contract in the appendix) |
 | `render-board.js` | Pure function: issue + items in, board HTML and CSS out (also UTM tagging, validation, email removal). Runs in the browser and in Node. |
 | `styles/board.css` | The board's look; the single place for brand colors and fonts |
@@ -225,17 +223,18 @@ In sample mode (**Try with sample data**), **Publish to website** saves the samp
 
 The builder asks for this with its own request, `"action": "publishDraft"`. An Apps Script without the addition below answers "not recognized", and nothing is sent to the website, so a sample can't go public by accident. Until sign-in or the Apps Script is set up, sample mode only pretends to publish.
 
-**Apps Script files (one time):** the full, current backend files live in this repository's `apps-script/` folder. To add sample drafts, replace two files in the Apps Script project attached to the newsletter Sheet (Extensions → Apps Script):
+**Apps Script files (one time):** the full, current backend files live in this repository's `apps-script/` folder. Replace or add these files in the Apps Script project attached to the newsletter Sheet (Extensions → Apps Script):
 
 | In the Apps Script editor | Replace its whole contents with |
 |---|---|
 | `Api.gs` | [`apps-script/Api.gs`](apps-script/Api.gs) |
 | `Wordpress.gs` | [`apps-script/Wordpress.gs`](apps-script/Wordpress.gs) |
-| `Setup.gs` | leave it as it is |
+| `Setup.gs` | leave it as it is (the repository copy, [`apps-script/Setup.gs`](apps-script/Setup.gs), is the same) |
+| `Admin.gs` (new: **+** next to Files → Script, name it `Admin`) | [`apps-script/Admin.gs`](apps-script/Admin.gs): the Setup and reminders page |
 
-Open the file on GitHub, click **Raw**, select all and copy; in the Apps Script editor, open the matching file, select all, paste, and save (Ctrl+S). Then **Deploy → Manage deployments → pencil → Version: New version → Deploy**. The web app address stays the same, and your Script properties (passwords, IDs) aren't touched: they never live in these files.
+Open the file on GitHub, click **Raw**, select all and copy; in the Apps Script editor, open the matching file, select all, paste, and save (Ctrl+S). After adding `Admin.gs`, pick **authorizeAdmin** in the function menu at the top of the editor and click **Run** once: Google asks to let the script send email (the reminders), manage the Form and run daily (automatic reminders); allow it. Then **Deploy → Manage deployments → pencil → Version: New version → Deploy**. The web app address stays the same, and your Script properties (passwords, IDs) aren't touched: they never live in these files.
 
-`tests/apps-script.test.js` runs these files with stand-ins for Google and WordPress, to check publishing, sample drafts and the sign-in checks.
+`tests/apps-script.test.js` and `tests/admin-gs.test.js` run these files with stand-ins for Google and WordPress, to check publishing, sample drafts and the sign-in checks.
 
 ### One-time setup: signing in with 350 email
 
@@ -281,7 +280,7 @@ The browser checks write screenshots, the PNG and Lighthouse reports to `tests/e
 
 ## Appendix: backend contract for Setup and reminders
 
-For whoever maintains the Apps Script. Same transport as the other actions: a `POST` to `APPS_SCRIPT_URL` with `Content-Type: text/plain` and a JSON body with `action` and `idToken`. Every reply is `{ok:true, ...}` or `{ok:false, error:"plain words", reauth?:true, forbidden?:true}`. `reauth` makes the builder ask for a new sign-in; `forbidden` shows "Only newsletter admins can do that." The builder shows Setup to anyone signed in and doesn't wait for `me`; **the server decides who may actually do each action** (to let every 350 account in, have `isAdmin` return true for any verified 350 address). Error text should never include an email address (the builder also removes any it finds).
+For whoever maintains the Apps Script. Same transport as the other actions: a `POST` to `APPS_SCRIPT_URL` with `Content-Type: text/plain` and a JSON body with `action` and `idToken`. Every reply is `{ok:true, ...}` or `{ok:false, error:"plain words", reauth?:true, forbidden?:true}`. `reauth` makes the builder ask for a new sign-in; `forbidden` shows "Only newsletter admins can do that." The builder shows Setup to anyone signed in and doesn't wait for `me`. [`apps-script/Admin.gs`](apps-script/Admin.gs) implements these actions against the real Sheet and lets every verified 350 account use them. Error text should never include an email address (the builder also removes any it finds).
 
 | Action | Who | Send | Reply (besides `ok`) |
 | --- | --- | --- | --- |
@@ -317,8 +316,7 @@ The `items` reply also carries `you:{email, isAdmin}`; if it's missing, the buil
     "firstReminderDays": 5,
     "finalReminderDays": 1,
     "reminderSubject": "{issueTitle}: your update is due {deadline}",
-    "reminderBody": "Hi {leadNames},\n\nPlease send {team}'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!",
-    "adminEmails": "one@example.org, two@example.org"
+    "reminderBody": "Hi {leadNames},\n\nPlease send {team}'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!"
   },
   "teams": [
     { "name": "Climate Action", "leadNames": "Ana, Ben", "leadEmails": "ana@example.org, ben@example.org", "active": true, "submitted": false, "lastSubmitted": "" }
@@ -340,4 +338,4 @@ How the builder uses it, and what it relies on:
 - `reminderPreview`'s `subject` and `body` are shown as plain text, as given; the builder labels them "Shown for the first team".
 - The Form's edit address is never sent to or shown by the builder; only the public `url`.
 - `markSent` gets the ids and headlines of the blurbs included on the board (not the ones left out), so left-out blurbs can come back in a later issue.
-- `setup-fake.js` is a working reference of these replies (it's what sample mode and the tests use).
+- `setup-fake.js` is a working reference of these replies (the browser tests use it).

@@ -13,6 +13,8 @@
  *       -> {ok, url, postId, status:"draft"}
  *       Sample mode in the builder. Always a draft, only for addresses that
  *       start with "sample-", and never changes a published post.
+ *   Setup and reminders actions (me, adminState, saveTeams, sendReminders, ...)
+ *       are in Admin.gs; see README.md, "Appendix: backend contract".
  *   On any failure: {ok:false, error:"..."} and, when the sign-in is the
  *   problem, reauth:true so the builder asks the volunteer to sign in again.
  *
@@ -63,9 +65,18 @@ function doPost(e) {
   try {
     var body = parseBody_(e);
     var user = verifyUser_(body.idToken);
-    if (body.action === 'items') return json_(listItems_());
+    if (body.action === 'items') {
+      var items = listItems_();
+      items.you = { email: user.email, isAdmin: true };
+      return json_(items);
+    }
     if (body.action === 'publish') return json_(publishBoard_(body, user));
     if (body.action === 'publishDraft') return json_(publishBoard_(body, user, true));
+    // Setup and reminders page (Admin.gs).
+    if (typeof handleAdmin_ === 'function') {
+      var adminReply = handleAdmin_(body.action, body, user);
+      if (adminReply) return json_(adminReply);
+    }
     throw apiError_('That request wasn\'t recognized.', false);
   } catch (err) {
     return json_(errorReply_(err));
@@ -243,6 +254,7 @@ function errorReply_(err) {
   if (err && err.apiError) {
     var out = { ok: false, error: err.error };
     if (err.reauth) out.reauth = true;
+    if (err.needsForce) out.needsForce = true;
     return out;
   }
   // Unexpected problem: log the message only (never the request), and keep the reply plain.

@@ -1243,11 +1243,11 @@ try {
   const forbidden = await waitStatus(page, 'sec-sections', /admins/);
   // reauth on a save: the sign-in is forgotten
   overrides.saveSettings = { ok: false, error: 'Please sign in again.', reauth: true };
-  await setValue(page, '#admin-emails', ADMIN_EMAIL + ', new@350seattle.org');
-  await page.click('#admins-save');
-  const reauth = await waitStatus(page, 'sec-admins', /sign in again/i);
+  await setValue(page, '#issue-title', 'January 2027');
+  await page.click('#issue-save');
+  const reauth = await waitStatus(page, 'sec-issue', /sign in again/i);
   const signedOut = await page.evaluate(() => document.getElementById('signin-status').hidden);
-  const stillDirty = await page.evaluate(() => document.getElementById('sec-admins').classList.contains('is-dirty'));
+  const stillDirty = await page.evaluate(() => document.getElementById('sec-issue').classList.contains('is-dirty'));
   // forbidden when loading the page: "only admins"
   overrides.adminState = { ok: false, error: 'Only newsletter admins can do that.', forbidden: true };
   // Leaving with unsaved edits asks first (a browser prompt); accept it.
@@ -1400,21 +1400,28 @@ try {
 }
 
 // ============================================================= CHECK 20
-// Sample mode: Setup works with nothing sent anywhere; keyboard + Lighthouse.
+// No sample mode on Setup: it always uses the real Sheet (here, the fake
+// Apps Script). Keyboard reaches every control; Lighthouse 100; phone width.
 try {
   const notes = {};
-  const page = await newPage({ width: 1280 });
-  const outside = [];
-  // Real web requests only (the browser's own data: images don't count).
-  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(ORIGIN)) outside.push(r.url()); });
-  await page.goto(ORIGIN + '/index.html?demo=1#setup', { waitUntil: 'networkidle0' });
-  await page.waitForFunction(() => !document.getElementById('setup-body').hidden && document.getElementById('rem-send-first'), { timeout: 10000 });
-  notes.banner = await page.$eval('#setup-demo-banner', (e) => !e.hidden && /Nothing is saved to the Sheet, and no emails are sent/.test(e.textContent));
-  await page.click('#rem-send-first');
-  await waitDialog(page);
-  await page.click('#ask-confirm');
-  notes.demoSend = /^Sent/.test(await waitStatus(page, 'sec-reminders', /^Sent|said/));
-  notes.nothingSent = outside.length === 0;
+  // Sample mode, signed out: no Setup link, the page asks to sign in, nothing is made up.
+  const demo = await newPage({ width: 1280 });
+  await demo.goto(ORIGIN + '/index.html?demo=1#setup', { waitUntil: 'networkidle0' });
+  await demo.waitForFunction(() => !document.getElementById('setup-gate').hidden, { timeout: 10000 });
+  notes.demoAsksSignIn = await demo.evaluate(() => /Sign in with your 350 email to use this page/.test(document.getElementById('setup-gate').textContent) &&
+    document.getElementById('setup-body').hidden && !document.getElementById('setup-demo-banner') && !document.getElementById('sec-admins') &&
+    !window.N350SetupFake && document.getElementById('setup-link').hidden);
+  await demo.browserContext().close();
+
+  const fake = SetupFake.create({ state: SetupFake.sampleState(ADMIN_EMAIL) });
+  const page = await newPage({ width: 1280, mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await openSetup(page);
+  await page.waitForFunction(() => document.getElementById('rem-send-first'), { timeout: 10000 });
+  notes.realValues = await page.evaluate(() => document.getElementById('issue-title').value === 'December 2026' &&
+    document.getElementById('team-0-name').value === 'Climate Justice');
   // Keyboard only: every control on the page reachable, focus always visible
   await page.evaluate(() => { document.getElementById('setup-title').focus(); window.scrollTo(0, 0); });
   const seen = new Set();
@@ -1425,11 +1432,11 @@ try {
     if (f.tag === 'BODY') continue;
     if (!f.visibleRing || !f.onScreen) invisible.push(f.tag + '#' + f.id);
     if (f.id) seen.add(f.id);
-    if (f.id === 'admins-save') break;
+    if (f.id === 'rem-send-final') break;
   }
   const needed = ['issue-title', 'issue-slug', 'issue-deadline', 'issue-save', 'issue-new', 'form-create', 'team-0-name', 'team-0-active', 'team-0-remove',
     'team-add', 'teams-save', 'section-0', 'section-add', 'sections-save', 'rem-first', 'rem-body', 'rem-save', 'rem-auto', 'rem-test',
-    'rem-send-first', 'rem-send-final', 'admin-emails', 'admins-save'];
+    'rem-send-first', 'rem-send-final'];
   const missed = needed.filter((id) => !seen.has(id));
   notes.keyboard = missed.length === 0 && invisible.length === 0;
   // Lighthouse accessibility on the Setup page
@@ -1446,13 +1453,13 @@ try {
   notes.phoneNoSideScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   await page.screenshot({ path: path.join(out, 'setup-375.png'), fullPage: true });
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
-  record(20, 'Setup in sample mode: nothing sent; keyboard; Lighthouse 100', failed.length === 0,
-    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + `outside requests ${outside.length} ${JSON.stringify(outside)}; keyboard reached ${seen.size} controls` +
+  record(20, 'Setup: no sample mode; real values; keyboard; Lighthouse 100', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + `sample mode signed out asks to sign in; keyboard reached ${seen.size} controls` +
     (missed.length ? ', missed ' + missed.join(',') : '') + (invisible.length ? ', focus not visible on ' + invisible.slice(0, 5).join(',') : '') +
     `; Lighthouse accessibility ${score}` + (fails.length ? ' (failing: ' + fails.join(', ') + ')' : ''));
   await page.browserContext().close();
 } catch (e) {
-  record(20, 'Setup in sample mode: nothing sent; keyboard; Lighthouse 100', false, String(e && e.stack || e));
+  record(20, 'Setup: no sample mode; real values; keyboard; Lighthouse 100', false, String(e && e.stack || e));
 }
 
 await browser.close();

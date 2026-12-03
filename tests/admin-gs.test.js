@@ -1,0 +1,274 @@
+// Runs apps-script/Admin.gs (with Api.gs and Setup.gs) in Node against a
+// fake Sheet laid out like the real one (Teams, Lists, Settings, Form
+// Responses 1), to check the Setup page reads and writes real values.
+//   node --test tests/
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const dir = path.join(__dirname, '..', 'apps-script');
+const CLIENT_ID = 'test-client.apps';
+
+class Range {
+  constructor(sheet, r, c, nr, nc) { Object.assign(this, { sheet, r, c, nr, nc }); }
+  getValues() {
+    const out = [];
+    for (let i = 0; i < this.nr; i++) {
+      const row = this.sheet.rows[this.r - 1 + i] || [];
+      out.push(Array.from({ length: this.nc }, (_, j) => (row[this.c - 1 + j] === undefined ? '' : row[this.c - 1 + j])));
+    }
+    return out;
+  }
+  setValues(v) {
+    v.forEach((row, i) => row.forEach((x, j) => this.sheet.set(this.r + i, this.c + j, x)));
+    return this;
+  }
+  setValue(x) { this.sheet.set(this.r, this.c, x); return this; }
+  getValue() { return this.getValues()[0][0]; }
+  clearContent() { for (let i = 0; i < this.nr; i++) for (let j = 0; j < this.nc; j++) this.sheet.set(this.r + i, this.c + j, ''); return this; }
+}
+['setNumberFormat', 'setBackground', 'setFontWeight', 'setFontColor', 'setWrap', 'setVerticalAlignment',
+  'setFontStyle', 'setDataValidation', 'setFontSize', 'merge', 'setHorizontalAlignment'].forEach((m) => { Range.prototype[m] = function () { return this; }; });
+
+class Sheet {
+  constructor(name, rows) { this.name = name; this.rows = (rows || []).map((r) => r.slice()); }
+  getName() { return this.name; }
+  set(r, c, x) { while (this.rows.length < r) this.rows.push([]); const row = this.rows[r - 1]; while (row.length < c) row.push(''); row[c - 1] = x; }
+  getLastRow() { let n = 0; this.rows.forEach((r, i) => { if (r.some((x) => x !== '' && x !== undefined)) n = i + 1; }); return n; }
+  getLastColumn() { return Math.max(0, ...this.rows.map((r) => r.length)); }
+  getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
+  getDataRange() { return this.getRange(1, 1, this.getLastRow(), this.getLastColumn()); }
+  appendRow(v) { const r = this.getLastRow() + 1; v.forEach((x, j) => this.set(r, j + 1, x)); }
+  setFrozenRows() {} setColumnWidth() {} setRowHeight() {} setHiddenGridlines() {}
+}
+
+function realSheet() {
+  return {
+    Teams: [
+      ['Team Name', 'Lead Name', 'Lead Email', 'Active', 'Submitted This Issue'],
+      ['Climate Justice', 'Ana', 'ana@example.org', 'Yes', '=FORMULA'],
+      ['Civic Action Team', 'Ben, Cam', 'ben@example.org, cam@example.org', 'Yes', '=FORMULA'],
+      ['Art Builds', 'Dee', '', 'Yes', '=FORMULA'],
+      ['Book Club', 'Fay', 'fay@example.org', 'No', '=FORMULA']
+    ],
+    Lists: [['Category'], ['Take action'], ['Events'], [''], ['Team news']],
+    Settings: [
+      ['Setting', 'Value', 'Notes'],
+      ['Deadline', new Date(Date.UTC(2026, 11, 11, 12)), ''],
+      ['Issue Title', 'December 2026', ''],
+      ['Issue Slug', 'dec-26-newsletter', ''],
+      ['Coordinator Email', 'news@example.org', ''],
+      ['First Reminder Days', 5, ''],
+      ['Form Link', 'https://forms.gle/real', ''],
+      ['Form Edit Link', 'https://docs.google.com/forms/d/x/edit', '']
+    ],
+    'Form Responses 1': [
+      ['Timestamp', 'Team Name', 'Contact Email', 'Category', 'Headline', 'One-Sentence Summary', 'Blurb', 'Link', 'Image Link', 'Image Description', 'Status', 'Approved', 'Sent', 'Editor Notes'],
+      [new Date(Date.UTC(2026, 10, 4, 18)), 'Civic Action Team', 'submitter-one@private.example', 'Events', 'Old news', 's', 'b', 'https://a.org', '', '', '', 'Yes', 'Yes', ''],
+      [new Date(Date.UTC(2026, 11, 2, 18)), 'Climate Justice', 'submitter-two@private.example', 'Events', 'Rally Friday', 's', 'b', 'https://b.org', '', '', '', 'Yes', '', '']
+    ]
+  };
+}
+
+function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 100 } = {}) {
+  const sheets = Object.keys(tabs).map((n) => new Sheet(n, tabs[n]));
+  const ss = {
+    getSheetByName: (n) => sheets.find((s) => s.name === n) || null,
+    getSheets: () => sheets,
+    getNumSheets: () => sheets.length,
+    insertSheet: (n) => { const s = new Sheet(n, []); sheets.push(s); return s; },
+    getSpreadsheetTimeZone: () => 'UTC',
+    getFormUrl: () => 'https://docs.google.com/forms/d/x/viewform',
+    getId: () => 'sheet-id'
+  };
+  const lists = { 'Team Name': ['Climate Justice', 'Civic Action Team', 'Art Builds'], Category: ['Take action', 'Events', 'Team news'] };
+  const form = {
+    accepting: true,
+    getPublishedUrl: () => 'https://docs.google.com/forms/d/e/real/viewform',
+    isAcceptingResponses() { return this.accepting; },
+    setAcceptingResponses(v) { this.accepting = v; },
+    getItems: () => Object.keys(lists).map((t) => ({ getTitle: () => t, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); } }) }))
+  };
+  const props = { CLIENT_ID, SHEET_ID: 'sheet-id' };
+  const mail = [];
+  const triggers = [];
+  const pad = (n) => String(n).padStart(2, '0');
+  const sandbox = {
+    console: { log() {}, error() {} },
+    Logger: { log() {} },
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }),
+      getDocumentProperties: () => ({ getProperty: () => null, setProperty() {} })
+    },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    SpreadsheetApp: { openById: () => ss, getActive: () => ss, flush() {} },
+    FormApp: { ItemType: { LIST: 'LIST' }, openByUrl: () => form, openById: () => form },
+    MailApp: { sendEmail: (m) => { mail.push(m); }, getRemainingDailyQuota: () => quota - mail.length },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.slice(),
+      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: (fn) => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => triggers.push({ getHandlerFunction: () => fn }) }) }) }) })
+    },
+    Utilities: {
+      formatDate: (d, tz, f) => {
+        const s = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+        return f === 'yyyy-MM-dd' ? s : s + ' 9:00 AM';
+      }
+    },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ text: s }) }) },
+    UrlFetchApp: {
+      fetch: () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({
+        aud: CLIENT_ID, iss: 'https://accounts.google.com', exp: String(Math.floor(Date.now() / 1000) + 3600),
+        email, email_verified: 'true', hd: '350seattle.org' }) })
+    }
+  };
+  vm.createContext(sandbox);
+  for (const f of ['Api.gs', 'Setup.gs', 'Admin.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f });
+  const post = (action, body) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(Object.assign({ idToken: 't', action }, body || {})) } }).text);
+  return { post, ss, lists, form, mail, props, triggers, tab: (n) => ss.getSheetByName(n), sandbox };
+}
+
+test('anyone signed in with a 350 account counts as an admin', () => {
+  const b = backend({ email: 'volunteer@350seattle.org' });
+  assert.deepEqual(b.post('me').you, { email: 'volunteer@350seattle.org', isAdmin: true });
+  assert.equal(b.post('adminState').ok, true);
+});
+
+test('adminState reads the real Teams, Lists, Settings and Form', () => {
+  const b = backend();
+  b.post('saveSettings', { settings: { issueOpens: '2026-12-01' } });
+  const s = b.post('adminState');
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.equal(s.sheet.tabsBuilt, true);
+  assert.deepEqual(s.form, { exists: true, url: 'https://docs.google.com/forms/d/e/real/viewform', accepting: true });
+  assert.equal(s.settings.issueTitle, 'December 2026');
+  assert.equal(s.settings.deadline, '2026-12-11', 'a real date cell becomes yyyy-mm-dd');
+  assert.equal(s.settings.firstReminderDays, 5);
+  assert.equal(s.settings.finalReminderDays, 1, 'missing rows fall back to defaults');
+  assert.match(s.settings.reminderSubject, /\{issueTitle\}/);
+  assert.equal(s.settings.adminEmails, undefined, 'no admin list any more');
+  assert.deepEqual(s.sections, ['Take action', 'Events', 'Team news']);
+  assert.deepEqual(s.teams.map((t) => [t.name, t.leadNames, t.leadEmails, t.active, t.submitted, t.lastSubmitted]), [
+    ['Climate Justice', 'Ana', 'ana@example.org', true, true, '2026-12-02'],
+    ['Civic Action Team', 'Ben, Cam', 'ben@example.org, cam@example.org', true, false, '2026-11-04'],
+    ['Art Builds', 'Dee', '', true, false, ''],
+    ['Book Club', 'Fay', 'fay@example.org', false, false, '']
+  ]);
+  assert.ok(!JSON.stringify(s).includes('submitter-one@private.example') && !JSON.stringify(s).includes('submitter-two@private.example'), 'submitters\' contact emails are never read into the reply');
+  assert.ok(!JSON.stringify(s).includes('/edit'), 'the Form edit link is never sent');
+});
+
+test('saveTeams writes the Teams tab, keeps other columns, and updates the Form', () => {
+  const b = backend();
+  const r = b.post('saveTeams', { teams: [
+    { name: 'Climate Justice', leadNames: 'Ana', leadEmails: 'ana@example.org', active: true },
+    { name: 'Transportation', leadNames: 'Eli', leadEmails: 'eli@example.org; eve@example.org', active: true },
+    { name: 'Book Club', leadNames: 'Fay', leadEmails: '', active: false }
+  ] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.formUpdated, true);
+  const rows = b.tab('Teams').rows;
+  assert.deepEqual(rows.slice(1, 4).map((x) => x.slice(0, 4)), [
+    ['Climate Justice', 'Ana', 'ana@example.org', 'Yes'],
+    ['Transportation', 'Eli', 'eli@example.org, eve@example.org', 'Yes'],
+    ['Book Club', 'Fay', '', 'No']
+  ]);
+  assert.deepEqual(rows[4].slice(0, 4), ['', '', '', ''], 'the old fourth team is cleared');
+  assert.equal(rows[4][4], '=FORMULA', 'column E is left alone');
+  assert.deepEqual(b.lists['Team Name'], ['Climate Justice', 'Transportation'], 'the Form lists active teams only');
+});
+
+test('saveTeams refuses a bad email without repeating it', () => {
+  const b = backend();
+  const r = b.post('saveTeams', { teams: [{ name: 'Art', leadNames: '', leadEmails: 'not-an-email', active: true }] });
+  assert.equal(r.ok, false);
+  assert.ok(!r.error.includes('not-an-email'));
+  assert.equal(b.tab('Teams').rows[1][0], 'Climate Justice', 'nothing written');
+});
+
+test('saveSections writes the Lists tab and the Form\'s Category dropdown', () => {
+  const b = backend();
+  const r = b.post('saveSections', { sections: ['Events', ' Get involved ', 'Events', ''] });
+  assert.deepEqual(r.sections, ['Events', 'Get involved']);
+  assert.deepEqual(b.lists.Category, ['Events', 'Get involved']);
+  assert.equal(b.tab('Lists').getLastRow(), 3);
+});
+
+test('saveSettings updates existing rows and adds the new ones', () => {
+  const b = backend();
+  const r = b.post('saveSettings', { settings: { issueTitle: 'January 2027', deadline: '2027-01-15', issueOpens: '2026-12-20', finalReminderDays: 2, adminEmails: 'x@y.org' } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.settings.issueTitle, 'January 2027');
+  assert.equal(r.settings.deadline, '2027-01-15');
+  const rows = b.tab('Settings').rows;
+  assert.equal(rows.find((x) => x[0] === 'Issue Title')[1], 'January 2027');
+  assert.equal(rows.find((x) => x[0] === 'Issue Opens')[1], '2026-12-20');
+  assert.equal(rows.find((x) => x[0] === 'Final Reminder Days')[1], 2);
+  assert.ok(!rows.some((x) => /admin/i.test(x[0])), 'unknown settings are ignored');
+  assert.equal(b.post('saveSettings', { settings: { deadline: 'next Friday' } }).ok, false);
+});
+
+test('reminders go only to saved lead emails; a repeat needs force', () => {
+  const b = backend();
+  b.post('saveSettings', { settings: { issueOpens: '2026-12-01' } });
+  const prev = b.post('reminderPreview', { kind: 'final' });
+  assert.deepEqual(prev.recipients.map((r) => r.team), ['Civic Action Team']);
+  assert.deepEqual(prev.skipped.map((s) => s.team + ': ' + s.reason), ['Climate Justice: Already sent an update', 'Art Builds: No lead email']);
+  assert.match(prev.body, /Civic Action Team/);
+  assert.equal(prev.alreadySent, null);
+
+  const r = b.post('sendReminders', { kind: 'final', to: ['attacker@evil.example'] });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(b.mail.map((m) => m.to), ['ben@example.org,cam@example.org', 'news@example.org']);
+  assert.equal(r.summarySentTo, 'news@example.org');
+  assert.ok(!b.tab('Reminder Log').rows.flat().some((x) => /@/.test(String(x))), 'the log has no emails');
+
+  const again = b.post('sendReminders', { kind: 'final' });
+  assert.equal(again.ok, false);
+  assert.equal(again.needsForce, true);
+  assert.equal(b.mail.length, 2, 'nothing sent the second time');
+  assert.equal(b.post('sendReminders', { kind: 'final', force: true }).ok, true);
+  assert.equal(b.post('adminState').reminders.log.length, 2);
+});
+
+test('the test reminder goes only to the signed-in person', () => {
+  const b = backend({ email: 'me@350seattle.org' });
+  const r = b.post('sendTestReminder');
+  assert.equal(r.sentTo, 'me@350seattle.org');
+  assert.deepEqual(b.mail.map((m) => m.to), ['me@350seattle.org']);
+});
+
+test('automatic reminders add and remove one daily trigger', () => {
+  const b = backend();
+  assert.equal(b.post('setAutomaticReminders', { on: true }).automatic, true);
+  b.post('setAutomaticReminders', { on: true });
+  assert.equal(b.triggers.length, 1);
+  assert.equal(b.post('adminState').reminders.automatic, true);
+  b.post('setAutomaticReminders', { on: false });
+  assert.equal(b.triggers.length, 0);
+});
+
+test('the Form can be closed and reopened', () => {
+  const b = backend();
+  assert.equal(b.post('setFormOpen', { open: false }).accepting, false);
+  assert.equal(b.post('adminState').form.accepting, false);
+  assert.equal(b.post('setFormOpen', { open: true }).accepting, true);
+});
+
+test('markSent marks only approved rows whose headline still matches', () => {
+  const b = backend();
+  const r = b.post('markSent', { items: [{ id: 'row-3', headline: 'Rally Friday' }, { id: 'row-3', headline: 'Something else' }, { id: 'row-99', headline: 'x' }] });
+  assert.deepEqual([r.marked, r.skipped], [1, 2]);
+  assert.equal(b.tab('Form Responses 1').rows[2][12], true);
+});
+
+test('the items reply says the person can use Setup', () => {
+  const b = backend();
+  const r = b.post('items');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.you.isAdmin, true);
+  assert.deepEqual(r.items.map((i) => i.headline), ['Rally Friday']);
+});

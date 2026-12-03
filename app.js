@@ -28,10 +28,8 @@
   var you = null;          // { email, isAdmin } from the Apps Script, memory only
   var mePromise = null;
   var setupPage = null;
-  var demoBackend = null;
   var currentView = 'steps';
   var ignoreHash = false;
-  var DEMO_YOU = { email: 'you@example.org', isAdmin: true };
   var pendingSignIn = null;
   var expiryTimer = null;
   var boardCss = '';       // text of styles/board.css
@@ -1591,13 +1589,12 @@
   }
 
   function currentYou() {
-    return isDemoMode() ? DEMO_YOU : you;
+    return you;
   }
 
   // Asks the Apps Script who is signed in and whether they're an admin.
   // An older script that doesn't know "me" means: not an admin.
   function refreshMe() {
-    if (isDemoMode()) { updateAdminUi(); return Promise.resolve(DEMO_YOU); }
     if (!signedIn()) { you = null; updateAdminUi(); return Promise.resolve(null); }
     if (mePromise) return mePromise;
     mePromise = callScript({ action: 'me', idToken: credential.idToken }).then(function (d) {
@@ -1612,23 +1609,16 @@
     return mePromise;
   }
 
-  // Anyone signed in with a 350 email can use Setup (and anyone in sample
-  // mode). The Apps Script can still refuse an action; the page then says so.
+  // Anyone signed in with a 350 email can use Setup. It always talks to the
+  // real Sheet. The Apps Script can still refuse an action; the page then says so.
   function updateAdminUi() {
-    var admin = isDemoMode() || signedIn();
+    var admin = signedIn();
     $('#setup-link').hidden = !admin || currentView === 'setup';
     $('#steps-link').hidden = currentView !== 'setup';
   }
 
-  // Setup actions: the real Apps Script, or the fake in sample mode.
+  // Setup and reminder actions: always the real Apps Script.
   function callAdmin(action, payload) {
-    if (isDemoMode()) {
-      if (!demoBackend) demoBackend = window.N350SetupFake.create({ state: window.N350SetupFake.sampleState(DEMO_YOU.email) });
-      var reply = demoBackend.handle(action, JSON.parse(JSON.stringify(payload || {})), DEMO_YOU.email);
-      return new Promise(function (resolve, reject) {
-        window.setTimeout(function () { if (reply.ok) resolve(reply); else reject(replyError(reply)); }, 120);
-      });
-    }
     if (!signedIn()) return Promise.reject(new UserError(MSG.signInAgain, { reauth: true }));
     var body = Object.assign({}, payload || {});
     body.action = action;
@@ -1737,12 +1727,15 @@
       if (!ok) { status.textContent = 'Nothing was changed.'; return; }
       setBusy(btn, true, 'Marking…');
       status.textContent = 'Marking…';
+      if (isDemoMode()) {
+        status.textContent = 'Sample mode: these blurbs aren\'t in the Sheet, so nothing was changed.';
+        return;
+      }
       return callAdmin('markSent', { items: items }).then(function (r) {
         var marked = Number(r.marked) || 0;
         var skipped = Number(r.skipped) || 0;
         status.textContent = 'Marked ' + marked + ' blurb' + (marked === 1 ? '' : 's') + ' as sent.' +
-          (skipped ? ' ' + skipped + ' couldn\'t be matched in the Sheet.' : '') +
-          (isDemoMode() ? ' (Sample mode: nothing was changed in the Sheet.)' : '');
+          (skipped ? ' ' + skipped + ' couldn\'t be matched in the Sheet.' : '');
       }, function (err) {
         status.textContent = asUserError(err);
       }).then(function () { setBusy(btn, false); });
@@ -1798,7 +1791,6 @@
       el: el,
       helpers: window.N350Setup,
       call: callAdmin,
-      isDemo: isDemoMode,
       signedIn: signedIn,
       signIn: signIn,
       you: currentYou,
