@@ -2,9 +2,8 @@
  * setup.js: the "Setup and reminders" page (admins only).
  *
  * app.js creates it with N350SetupPage.create(api) and shows it at #setup.
- * Everything goes through api.call(action, payload) to the real Apps
- * Script. There is no sample version of this page: it always shows the
- * real Sheet, after sign-in.
+ * Everything goes through api.call(action, payload): the real Apps Script
+ * when signed in, or the in-memory fake (setup-fake.js) in sample mode.
  *
  * Rules this file follows:
  * - Text from the Sheet (team names, lead names, emails) only ever goes
@@ -186,14 +185,15 @@
     }
 
     function enter() {
-      if (!api.signedIn()) { showGate('signin'); return; }
+      byId('setup-demo-banner').hidden = !api.isDemo();
+      if (!api.isDemo() && !api.signedIn()) { showGate('signin'); return; }
       var you = api.you();
-      if (!you) {
+      if (!api.isDemo() && !you) {
         showGate('checking');
         api.refreshMe().then(enter);
         return;
       }
-      if (!you.isAdmin) { showGate('notAdmin'); return; }
+      if (!api.isDemo() && !you.isAdmin) { showGate('notAdmin'); return; }
       byId('setup-gate').hidden = true;
       byId('setup-body').hidden = false;
       if (!data || !anyDirty()) load();
@@ -869,7 +869,7 @@
       if (problem) { status('sec-admins', 'Fix the list, then save again.', 'error'); byId('admin-emails').focus(); return; }
       var list = H.parseEmailList(text).emails;
       var me = (api.you() || {}).email || '';
-      var dropsMe = me && !list.some(function (e) { return e.toLowerCase() === me.toLowerCase(); });
+      var dropsMe = !api.isDemo() && me && !list.some(function (e) { return e.toLowerCase() === me.toLowerCase(); });
       var go = dropsMe ? api.confirm({
         title: 'Remove yourself?',
         body: [el('p', { text: 'Your own account isn\'t in this list, so you won\'t be able to open this page after saving.' })],

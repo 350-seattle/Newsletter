@@ -2,10 +2,11 @@
  * setup-fake.js: an in-memory stand-in for the Apps Script's setup and
  * reminder actions (see README, "Appendix: backend contract").
  *
- * Used only by the tests: the unit tests and the browser tests' fake web
- * app (tests/e2e/run.mjs), with state kept between calls and switches for
- * the awkward replies. The site itself doesn't load it: the Setup page
- * always talks to the real Apps Script.
+ * Used in two places:
+ *   - sample mode (?demo=1) in the browser, so the Setup page can be
+ *     clicked through with nothing sent anywhere;
+ *   - the browser tests' fake web app (tests/e2e/run.mjs), with state
+ *     kept between calls and switches for the awkward replies.
  *
  * It never sends email. "Sending" only writes to its own log.
  */
@@ -66,7 +67,7 @@
     };
   }
 
-  // A filled-in state for the tests: everything made up.
+  // A filled-in state for sample mode: everything made up.
   function sampleState(adminEmail) {
     var s = emptyState();
     s.sheet.tabsBuilt = true;

@@ -60,7 +60,7 @@ Do these in order:
   4. Click **Copy email HTML** (or **Download email HTML**), and paste it into the email's HTML editor in EveryAction. **Preview the email** shows how it will look.
 
   EveryAction adds its own footer and unsubscribe link. Every link carries tracking tags: the image `utm_content=preview-image`, the button `utm_content=newsletter-button`, and each **Read more** `utm_content=<team>-<item id>`.
-- **F. After the email goes out.** Once the EveryAction email has been sent, click **Mark these blurbs as sent** and confirm. The blurbs on this board are marked as sent in the Sheet, so they don't show up again in the next issue. They stay in the Sheet. The builder says how many were marked. (With sample data, nothing is marked: the sample blurbs are made up.)
+- **F. After the email goes out.** Once the EveryAction email has been sent, click **Mark these blurbs as sent** and confirm. The blurbs on this board are marked as sent in the Sheet, so they don't show up again in the next issue. They stay in the Sheet. The builder says how many were marked.
 
 The links include tracking tags (`utm_...`) so EveryAction and the website can show which items people clicked. Don't remove them.
 
@@ -84,7 +84,7 @@ Newsletter admins see a **Setup and reminders** button in the top bar after sign
   - A table of each team's status and the last 20 reminders.
 - **Who can use this page**: the admin email list.
 
-The Setup page has no sample version: it always shows the real Sheet, after you sign in with your 350 email. **Try with sample data** only affects the five newsletter steps.
+In sample mode (**Try with sample data**) the Setup page uses made-up teams and settings so you can click through everything. A banner says so: nothing is saved and no emails are sent.
 
 Lead emails, lead names and admin emails are shown on this page only. The builder never saves them in the browser, never puts them in its address, and never writes them to a log. All email is sent by the Apps Script, only to the addresses saved in the Sheet.
 
@@ -185,7 +185,7 @@ Plain HTML, CSS and JavaScript: no framework, no build step, nothing loaded from
 | `index.html`, `app.js`, `styles/app.css` | The builder pages and behavior |
 | `setup.js` | The Setup and reminders page (admins only, at `#setup`) |
 | `setup-helpers.js` | Pure helpers for that page: slug from title, email lists, validation, placeholders |
-| `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used only by the tests (the site doesn't load it). Sends nothing. |
+| `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used by sample mode and the browser tests. Sends nothing. |
 | `apps-script/` | The backend's Api.gs and Wordpress.gs (the setup and reminder actions are being built separately to the contract in the appendix) |
 | `render-board.js` | Pure function: issue + items in, board HTML and CSS out (also UTM tagging, validation, email removal). Runs in the browser and in Node. |
 | `styles/board.css` | The board's look; the single place for brand colors and fonts |
@@ -340,4 +340,4 @@ How the builder uses it, and what it relies on:
 - `reminderPreview`'s `subject` and `body` are shown as plain text, as given; the builder labels them "Shown for the first team".
 - The Form's edit address is never sent to or shown by the builder; only the public `url`.
 - `markSent` gets the ids and headlines of the blurbs included on the board (not the ones left out), so left-out blurbs can come back in a later issue.
-- `setup-fake.js` is a working reference of these replies (the tests use it).
+- `setup-fake.js` is a working reference of these replies (it's what sample mode and the tests use).

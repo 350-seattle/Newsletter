@@ -28,8 +28,10 @@
   var you = null;          // { email, isAdmin } from the Apps Script, memory only
   var mePromise = null;
   var setupPage = null;
+  var demoBackend = null;
   var currentView = 'steps';
   var ignoreHash = false;
+  var DEMO_YOU = { email: 'you@example.org', isAdmin: true };
   var pendingSignIn = null;
   var expiryTimer = null;
   var boardCss = '';       // text of styles/board.css
@@ -1577,6 +1579,10 @@
   // ------------------------------------------------------------------
   // Who you are, and the Setup and reminders page
   // ------------------------------------------------------------------
+  function isDemoMode() {
+    return state.demo || /(?:^|[?&])demo=1(?:&|$)/.test(window.location.search);
+  }
+
   function readYou(v) {
     return v && typeof v === 'object'
       ? { email: typeof v.email === 'string' ? v.email : '', isAdmin: v.isAdmin === true }
@@ -1584,12 +1590,13 @@
   }
 
   function currentYou() {
-    return you;
+    return isDemoMode() ? DEMO_YOU : you;
   }
 
   // Asks the Apps Script who is signed in and whether they're an admin.
   // An older script that doesn't know "me" means: not an admin.
   function refreshMe() {
+    if (isDemoMode()) { updateAdminUi(); return Promise.resolve(DEMO_YOU); }
     if (!signedIn()) { you = null; updateAdminUi(); return Promise.resolve(null); }
     if (mePromise) return mePromise;
     mePromise = callScript({ action: 'me', idToken: credential.idToken }).then(function (d) {
@@ -1611,9 +1618,15 @@
     $('#steps-link').hidden = currentView !== 'setup';
   }
 
-  // Setup actions always go to the real Apps Script (there is no sample
-  // version of the Setup page).
+  // Setup actions: the real Apps Script, or the fake in sample mode.
   function callAdmin(action, payload) {
+    if (isDemoMode()) {
+      if (!demoBackend) demoBackend = window.N350SetupFake.create({ state: window.N350SetupFake.sampleState(DEMO_YOU.email) });
+      var reply = demoBackend.handle(action, JSON.parse(JSON.stringify(payload || {})), DEMO_YOU.email);
+      return new Promise(function (resolve, reject) {
+        window.setTimeout(function () { if (reply.ok) resolve(reply); else reject(replyError(reply)); }, 120);
+      });
+    }
     if (!signedIn()) return Promise.reject(new UserError(MSG.signInAgain, { reauth: true }));
     var body = Object.assign({}, payload || {});
     body.action = action;
@@ -1708,14 +1721,8 @@
     if (!hasData()) { status.textContent = 'Load this issue\'s blurbs first.'; return; }
     var items = includedItems().map(function (i) { return { id: i.id, headline: i.headline }; });
     if (!items.length) { status.textContent = 'No blurbs are included, so there\'s nothing to mark.'; return; }
-    // Sample blurbs are made up: their ids could match real rows, so
-    // sample mode never asks the Sheet to mark anything.
-    if (state.demo) {
-      status.textContent = 'Sample mode: these are made-up blurbs, so nothing was marked in the Sheet. With real blurbs, this marks them as sent.';
-      return;
-    }
     // Signing in must start straight from the click.
-    var ready = signedIn() ? Promise.resolve() : signIn();
+    var ready = isDemoMode() || signedIn() ? Promise.resolve() : signIn();
     ready.then(function () {
       return openConfirm({
         title: 'Mark ' + items.length + ' blurb' + (items.length === 1 ? '' : 's') + ' as sent?',
@@ -1732,7 +1739,8 @@
         var marked = Number(r.marked) || 0;
         var skipped = Number(r.skipped) || 0;
         status.textContent = 'Marked ' + marked + ' blurb' + (marked === 1 ? '' : 's') + ' as sent.' +
-          (skipped ? ' ' + skipped + ' couldn\'t be matched in the Sheet.' : '');
+          (skipped ? ' ' + skipped + ' couldn\'t be matched in the Sheet.' : '') +
+          (isDemoMode() ? ' (Sample mode: nothing was changed in the Sheet.)' : '');
       }, function (err) {
         status.textContent = asUserError(err);
       }).then(function () { setBusy(btn, false); });
@@ -1788,6 +1796,7 @@
       el: el,
       helpers: window.N350Setup,
       call: callAdmin,
+      isDemo: isDemoMode,
       signedIn: signedIn,
       signIn: signIn,
       you: currentYou,
