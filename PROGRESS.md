@@ -155,3 +155,17 @@ No JavaScript allowed in the board, so pure CSS on <details>:
 - [x] README, commit
 - The card holder runs 100vh past the board bottom so a card from a low tile fits on a phone screen (it may overlap content just below the board while open). The board corners are rounded, so clicks in the very corners hit the panel, not the backdrop.
 - Result: 43 unit tests; 14/14 browser checks (new check 14 at 1280 and 375 px, JS off). Screenshots reviewed. Lighthouse a11y still 100.
+
+### In progress: Setup and reminders area (requested 2026-12-03)
+Admins run the Sheet, Form, teams, sections and reminders from the builder. Backend contract in the prompt (README appendix once done). Builder side only; proven with a fake backend.
+Design:
+- `setup-helpers.js` (UMD `N350Setup`, pure): slug from title, email-list parsing, team/issue/reminder/section validation, placeholder rendering. Unit tested.
+- `setup-fake.js` (UMD `N350SetupFake`): in-memory implementation of the contract. Used by sample mode in the browser (nothing sent) and by tests/e2e/run.mjs's fake endpoint (state kept between calls; switches for formUpdated:false, forbidden, reauth, needsForce).
+- `setup.js`: the setup page (hash `#setup`), sections in the prompt's order, each a labeled region with its own save + announced status; send preview dialog; dirty tracking + leave warnings.
+- app.js: `me` after sign-in (+ `you` from items), header link for admins, view switching that keeps the arrangement, callScript carries forbidden/needsForce, server error text has emails removed, step 5 part F "After the email goes out" (markSent). Part E is already the whole email, so the new part is F.
+Stages (commit after each):
+- [ ] A. setup-helpers.js + unit tests
+- [ ] B. setup-fake.js + unit tests
+- [ ] C. markup, styles, setup.js, app.js wiring, part F
+- [ ] D. e2e: fake endpoint on setup-fake.js; new checks for admin/non-admin, get-started, teams/Form, reminders (preview/cancel/confirm once/needsForce/test/automatic), markSent, forbidden/reauth, arrangement kept; Lighthouse on the setup page; keyboard path
+- [ ] E. app-safety tests for emails (storage, URL, console, errors); README + contract appendix; commit, push
