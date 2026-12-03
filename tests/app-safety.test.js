@@ -154,3 +154,13 @@ test('no secrets in the new files', () => {
     assert.ok(!/AKfycb|apps\.googleusercontent\.com|password\s*[:=]\s*['"][^'"]+/i.test(src));
   }
 });
+
+test('the Setup page has no sample mode: it always uses the real Sheet', () => {
+  assert.ok(!/isDemo|demo/i.test(setupJs), 'setup.js has no sample-mode path');
+  assert.ok(!/N350SetupFake|setup-fake/.test(code(app)), 'app.js never uses the fake backend');
+  assert.ok(!/setup-fake\.js/.test(index), 'the page does not load the fake backend');
+  assert.ok(!/setup-demo-banner/.test(index));
+  // Step 5F in sample mode never reaches the Sheet (sample ids could match real rows).
+  const f = app.slice(app.indexOf('function markSentClick'), app.indexOf('function wire()'));
+  assert.ok(f.indexOf('if (state.demo) {') !== -1 && f.indexOf('if (state.demo) {') < f.indexOf("callAdmin('markSent'"));
+});

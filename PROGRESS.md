@@ -173,8 +173,9 @@ Stages (commit after each):
 - Fixes found while testing: date fields lost their focus ring on Chrome's calendar button (now focus-within); hidden screen-reader labels in the teams table widened the page on phones (table boxes are now position: relative); checklist text wrapped under its mark on phones.
 - Result (2026-12-03): 64 unit tests, 20/20 browser checks (15-20 new). Lighthouse accessibility 100 on the Setup page. The backend setup actions still need building in Apps Script to the contract (README appendix).
 
-### In progress: no sample mode on the Setup page (requested 2026-12-03)
+### Done: no sample mode on the Setup page (requested 2026-12-03)
 User chose "Setup page only". Setup always talks to the real Apps Script (sign-in, then "me" decides). "Try with sample data" stays for the five steps.
-- [ ] app.js: callAdmin never uses the fake; refreshMe/currentYou/updateAdminUi use the real "me" only; step 5F in sample mode never calls the backend (sample row ids could match real rows) and says nothing was changed
-- [ ] setup.js + index.html: remove the sample banner and isDemo checks; index.html stops loading setup-fake.js (tests still use it in Node)
-- [ ] tests: check 20 becomes "sample mode doesn't reach Setup data" + keyboard/Lighthouse/phone on the real (fake-backend) Setup page; README; commit
+- [x] app.js: callAdmin never uses the fake; refreshMe/currentYou/updateAdminUi use the real "me" only; step 5F in sample mode never calls the backend (sample row ids could match real rows) and says nothing was changed
+- [x] setup.js + index.html: remove the sample banner and isDemo checks; index.html stops loading setup-fake.js (tests still use it in Node)
+- [x] tests: check 20 becomes "sample mode doesn't reach Setup data" + keyboard/Lighthouse/phone on the real (fake-backend) Setup page; README; commit
+- Result: 65 unit tests (new: Setup has no sample path, page does not load setup-fake.js, 5F sample stays local); 20/20 browser checks (check 20 rewritten: sample mode shows the sign-in gate and no made-up data, 5F changes nothing; keyboard 55 controls, Lighthouse 100, phone width on the real Setup page).
