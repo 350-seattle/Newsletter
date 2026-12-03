@@ -1061,6 +1061,12 @@ async function setValue(page, sel, value) {
   }, sel, value);
 }
 
+// Clicks a button found at click time (the page may have just redrawn it).
+async function clickId(page, id) {
+  await page.waitForFunction((id) => document.getElementById(id), { timeout: 10000 }, id);
+  await page.evaluate((id) => document.getElementById(id).click(), id);
+}
+
 async function waitDialog(page) {
   await page.waitForSelector('#ask-dialog[open]', { timeout: 10000 });
   return page.evaluate(() => ({
@@ -1221,16 +1227,16 @@ try {
   const stillDirty = await page.evaluate(() => document.getElementById('sec-admins').classList.contains('is-dirty'));
   // forbidden when loading the page: "only admins"
   overrides.adminState = { ok: false, error: 'Only newsletter admins can do that.', forbidden: true };
+  // Leaving with unsaved edits asks first (a browser prompt); accept it.
+  let leavePrompt = '';
+  page.once('dialog', (dlg) => { leavePrompt = dlg.message(); dlg.accept(); });
   await page.evaluate(() => { window.location.hash = '#steps'; });
-  await page.waitForFunction(() => document.getElementById('setup-page').hidden || document.querySelector('dialog[open]'));
-  // Leaving with unsaved edits asks first; accept it.
-  page.once('dialog', (dlg) => dlg.accept());
-  await sleep(300);
+  await page.waitForFunction(() => document.getElementById('setup-page').hidden, { timeout: 10000 });
   await signInHere(page);
   await openSetup(page);
   await page.waitForFunction(() => /Only newsletter admins can use this page/.test(document.getElementById('setup-gate').textContent), { timeout: 10000 });
   const ok = /couldn't be updated/.test(warn) && /nb-status--warn/.test(warnClass) && /Only newsletter admins can do that/.test(forbidden) &&
-    /sign in again/i.test(reauth) && signedOut && stillDirty;
+    /sign in again/i.test(reauth) && signedOut && stillDirty && /unsaved changes/.test(leavePrompt);
   record(17, 'Setup: failed Form update, forbidden and reauth replies', ok,
     `Form update failure: "${warn.slice(0, 70)}…" (${warnClass}); forbidden: "${forbidden}"; reauth: signed out ${signedOut}, edits kept ${stillDirty}; forbidden page load shows "only admins"`);
   await page.browserContext().close();
@@ -1250,7 +1256,7 @@ try {
   await page.waitForFunction(() => document.getElementById('rem-send-first'), { timeout: 10000 });
   const notes = {};
   // Preview then cancel: nothing sent, focus back on the button
-  await page.click('#rem-send-first');
+  await clickId(page, 'rem-send-first');
   const d1 = await waitDialog(page);
   notes.preview = d1.confirm === 'Send 4 emails' && !d1.disabled && /Climate Justice/.test(d1.body) && /ben@example\.org, cam@example\.org/.test(d1.body) &&
     /Art Builds: No lead email/.test(d1.body) && /Emails left today: 1500/.test(d1.body) && /Hi Ana/.test(d1.body);
@@ -1262,14 +1268,14 @@ try {
   notes.cancelSendsNothing = countOf(page, 'sendReminders') === 0 && /Nothing was sent/.test(await waitStatus(page, 'sec-reminders', /Nothing/));
   notes.focusBack = await page.evaluate(() => document.activeElement && document.activeElement.id === 'rem-send-first');
   // Confirm with a double click: exactly one send
-  await page.click('#rem-send-first');
+  await clickId(page, 'rem-send-first');
   await waitDialog(page);
   await page.evaluate(() => { const b = document.getElementById('ask-confirm'); b.click(); b.click(); });
   const sent = await waitStatus(page, 'sec-reminders', /^Sent|said/);
   await sleep(400);
   notes.sentOnce = countOf(page, 'sendReminders') === 1 && /^Sent 4 emails to 3 teams\. Skipped 1\./.test(sent);
   // Again: the preview says it was already sent; the server asks for force
-  await page.click('#rem-send-first');
+  await clickId(page, 'rem-send-first');
   const d2 = await waitDialog(page);
   notes.alreadyNote = /already sent for this issue/.test(d2.body);
   await page.click('#ask-confirm');
@@ -1280,7 +1286,7 @@ try {
   await closedDialog(page);
   await waitStatus(page, 'sec-reminders', /Nothing was sent/);
   notes.noForceWithoutYes = countOf(page, 'sendReminders', (b) => b.force === true) === 0;
-  await page.click('#rem-send-first');
+  await clickId(page, 'rem-send-first');
   await waitDialog(page);
   await page.click('#ask-confirm');
   await closedDialog(page);
@@ -1297,10 +1303,10 @@ try {
   await page.click('#ask-cancel');
   await closedDialog(page);
   // Send me a test
-  await page.click('#rem-test');
-  notes.test = new RegExp('Sent a test reminder to your own address \\(' + ADMIN_EMAIL.replace('.', '\\.') + '\\)').test(await waitStatus(page, 'sec-reminders', /test/));
+  await clickId(page, 'rem-test');
+  notes.test = new RegExp('Sent a test reminder to your own address \\(' + ADMIN_EMAIL.replace('.', '\\.') + '\\)').test(await waitStatus(page, 'sec-reminders', /^Sent a test|said/));
   // Automatic reminders
-  await page.click('#rem-auto');
+  await clickId(page, 'rem-auto');
   await waitStatus(page, 'sec-reminders', /Automatic reminders are/);
   notes.automatic = await page.evaluate(() => document.getElementById('rem-auto').getAttribute('aria-checked') === 'true' &&
     /On\. Next run: 2026-12-06 9:00 AM/.test(document.getElementById('rem-auto-state').textContent));
@@ -1374,7 +1380,8 @@ try {
   const notes = {};
   const page = await newPage({ width: 1280 });
   const outside = [];
-  page.on('request', (r) => { if (!r.url().startsWith(ORIGIN)) outside.push(r.url()); });
+  // Real web requests only (the browser's own data: images don't count).
+  page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(ORIGIN)) outside.push(r.url()); });
   await page.goto(ORIGIN + '/index.html?demo=1#setup', { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => !document.getElementById('setup-body').hidden && document.getElementById('rem-send-first'), { timeout: 10000 });
   notes.banner = await page.$eval('#setup-demo-banner', (e) => !e.hidden && /Nothing is saved to the Sheet, and no emails are sent/.test(e.textContent));
@@ -1410,7 +1417,7 @@ try {
   notes.lighthouse = score === 100;
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(20, 'Setup in sample mode: nothing sent; keyboard; Lighthouse 100', failed.length === 0,
-    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + `outside requests ${outside.length}; keyboard reached ${seen.size} controls` +
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + `outside requests ${outside.length} ${JSON.stringify(outside)}; keyboard reached ${seen.size} controls` +
     (missed.length ? ', missed ' + missed.join(',') : '') + (invisible.length ? ', focus not visible on ' + invisible.slice(0, 5).join(',') : '') +
     `; Lighthouse accessibility ${score}` + (fails.length ? ' (failing: ' + fails.join(', ') + ')' : ''));
   await page.browserContext().close();
