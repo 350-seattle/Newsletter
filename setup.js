@@ -186,14 +186,9 @@
 
     function enter() {
       byId('setup-demo-banner').hidden = !api.isDemo();
+      // Anyone signed in with a 350 email can use this page. If the Apps
+      // Script refuses (forbidden), load() shows "Only newsletter admins…".
       if (!api.isDemo() && !api.signedIn()) { showGate('signin'); return; }
-      var you = api.you();
-      if (!api.isDemo() && !you) {
-        showGate('checking');
-        api.refreshMe().then(enter);
-        return;
-      }
-      if (!api.isDemo() && !you.isAdmin) { showGate('notAdmin'); return; }
       byId('setup-gate').hidden = true;
       byId('setup-body').hidden = false;
       if (!data || !anyDirty()) load();

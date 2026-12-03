@@ -66,11 +66,11 @@ The links include tracking tags (`utm_...`) so EveryAction and the website can s
 
 ---
 
-## Setup and reminders (newsletter admins)
+## Setup and reminders
 
 The one-time technical setup (the code, the Apps Script deployment, Google sign-in and the WordPress connection) is done once by whoever maintains the builder. **Everything after that happens in the builder**: you never need to open Apps Script, and rarely the Sheet itself.
 
-Newsletter admins see a **Setup and reminders** button in the top bar after signing in. Everyone else doesn't see it, and opening the page's address shows "Only newsletter admins can use this page." Your arrangement in the five steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
+Anyone signed in with a 350 Seattle email sees a **Setup and reminders** button in the top bar (so does anyone trying sample mode). Opening the page's address while signed out asks you to sign in first. If the Apps Script ever refuses someone, the page says "Only newsletter admins can use this page." Your arrangement in the five steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
 
 - **Get started**: a checklist for a brand-new Sheet (build the Sheet's tabs, add a team, create the Form, fill in the issue). It disappears once everything is done.
 - **This issue**: the issue's title, its web address name (filled in from the title, like `dec-26-newsletter`; you can change it) and the submission deadline. **Start a new issue** saves these and starts the issue today: last issue's blurbs stay in the Sheet, and only updates sent from today on count for this issue.
@@ -183,7 +183,7 @@ Plain HTML, CSS and JavaScript: no framework, no build step, nothing loaded from
 | File | What it does |
 |---|---|
 | `index.html`, `app.js`, `styles/app.css` | The builder pages and behavior |
-| `setup.js` | The Setup and reminders page (admins only, at `#setup`) |
+| `setup.js` | The Setup and reminders page (anyone signed in, at `#setup`) |
 | `setup-helpers.js` | Pure helpers for that page: slug from title, email lists, validation, placeholders |
 | `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used by sample mode and the browser tests. Sends nothing. |
 | `apps-script/` | The backend's Api.gs and Wordpress.gs (the setup and reminder actions are being built separately to the contract in the appendix) |
@@ -281,7 +281,7 @@ The browser checks write screenshots, the PNG and Lighthouse reports to `tests/e
 
 ## Appendix: backend contract for Setup and reminders
 
-For whoever maintains the Apps Script. Same transport as the other actions: a `POST` to `APPS_SCRIPT_URL` with `Content-Type: text/plain` and a JSON body with `action` and `idToken`. Every reply is `{ok:true, ...}` or `{ok:false, error:"plain words", reauth?:true, forbidden?:true}`. `reauth` makes the builder ask for a new sign-in; `forbidden` shows "Only newsletter admins can do that." **The server decides who is an admin**; the builder hiding the page is only for convenience. Error text should never include an email address (the builder also removes any it finds).
+For whoever maintains the Apps Script. Same transport as the other actions: a `POST` to `APPS_SCRIPT_URL` with `Content-Type: text/plain` and a JSON body with `action` and `idToken`. Every reply is `{ok:true, ...}` or `{ok:false, error:"plain words", reauth?:true, forbidden?:true}`. `reauth` makes the builder ask for a new sign-in; `forbidden` shows "Only newsletter admins can do that." The builder shows Setup to anyone signed in and doesn't wait for `me`; **the server decides who may actually do each action** (to let every 350 account in, have `isAdmin` return true for any verified 350 address). Error text should never include an email address (the builder also removes any it finds).
 
 | Action | Who | Send | Reply (besides `ok`) |
 | --- | --- | --- | --- |

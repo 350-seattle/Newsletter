@@ -176,7 +176,7 @@ Stages (commit after each):
 ### Reverted: removing sample mode from the Setup page (2026-12-03)
 The owner asked to go back: without sample mode the Setup link only shows for admins confirmed by the Apps Script ("me"), which isn't built yet, so the page seemed gone. Code is back to 957a8f3 (Setup works in sample mode with made-up data and a banner). Keep Setup's sample mode unless asked again.
 
-### In progress: anyone signed in can use Setup (requested 2026-12-03)
+### Done: anyone signed in can use Setup (requested 2026-12-03)
 Owner: "Anyone signed in is an admin." The builder shows the Setup link and page to every signed-in 350 account (and in sample mode), without waiting for "me". If the Apps Script still refuses an action (forbidden), the page says so.
-- [ ] app.js updateAdminUi: signed in or sample mode; setup.js gate: only "sign in first"; server forbidden still shows the plain message
-- [ ] tests: check 15 becomes "any signed-in account gets Setup; a server refusal is shown"; README; commit
+- [x] app.js updateAdminUi: signed in or sample mode; setup.js gate: only "sign in first"; server forbidden still shows the plain message
+- [x] tests (unit 64/64, browser 20/20): check 15 becomes "any signed-in account gets Setup; a server refusal is shown"; README; commit

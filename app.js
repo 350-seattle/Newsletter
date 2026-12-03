@@ -530,6 +530,7 @@
     var note = $('#publish-signin-note');
     if (note) note.hidden = signedIn() || (state.demo && !samplePublishesForReal());
     renderSheetPanel();
+    updateAdminUi();
   }
 
   function loadFromSheet() {
@@ -1611,9 +1612,10 @@
     return mePromise;
   }
 
+  // Anyone signed in with a 350 email can use Setup (and anyone in sample
+  // mode). The Apps Script can still refuse an action; the page then says so.
   function updateAdminUi() {
-    var who = currentYou();
-    var admin = !!(who && who.isAdmin);
+    var admin = isDemoMode() || signedIn();
     $('#setup-link').hidden = !admin || currentView === 'setup';
     $('#steps-link').hidden = currentView !== 'setup';
   }

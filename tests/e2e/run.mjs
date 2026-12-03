@@ -1106,18 +1106,30 @@ try {
   await signInHere(page);
   await page.waitForFunction(() => document.getElementById('signin-status').textContent.length > 0);
   await sleep(500);
-  const linkHidden = await page.evaluate(() => document.getElementById('setup-link').getBoundingClientRect().height === 0);
-  await openSetup(page);
+  // Anyone signed in gets the link and the page.
+  const linkShown = await page.evaluate(() => document.getElementById('setup-link').getBoundingClientRect().height > 0);
+  await page.click('#setup-link');
+  // This fake Apps Script only lists another admin, so it refuses: the page says so.
   await page.waitForFunction(() => /Only newsletter admins can use this page/.test(document.getElementById('setup-gate').textContent), { timeout: 10000 });
-  const bodyHidden = await page.evaluate(() => document.getElementById('setup-body').hidden);
-  const noAdminCalls = countOf(page, 'adminState') === 0;
-  const meCalled = countOf(page, 'me') >= 1;
-  const ok = /Sign in with your 350 email to use this page/.test(before) && linkHidden && bodyHidden && noAdminCalls && meCalled;
-  record(15, 'Setup: non-admins see no link and get "only admins"', ok,
-    `signed out: asks to sign in ${/Sign in/.test(before)}; signed in as a non-admin: no header link ${linkHidden}, "Only newsletter admins can use this page." ${bodyHidden}, no admin data requested ${noAdminCalls}`);
+  const refusedShown = await page.evaluate(() => document.getElementById('setup-body').hidden);
+  const asked = countOf(page, 'adminState') === 1;
   await page.browserContext().close();
+  // An Apps Script that lets everyone in: the same volunteer sees the Sheet's data.
+  const open = SetupFake.emptyState();
+  open.settings.adminEmails = 'volunteer@350seattle.org';
+  const p2 = await newPage({ mock: setupMock(SetupFake.create({ state: open })) });
+  await p2.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(p2);
+  await p2.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await p2.click('#setup-link');
+  await p2.waitForFunction(() => !document.getElementById('setup-body').hidden && document.querySelector('#sec-start .nb-checklist'), { timeout: 10000 });
+  const loaded = true;
+  await p2.browserContext().close();
+  const ok = /Sign in with your 350 email to use this page/.test(before) && linkShown && refusedShown && asked && loaded;
+  record(15, 'Setup: anyone signed in gets it; a server refusal is shown', ok,
+    `signed out: asks to sign in ${/Sign in/.test(before)}; signed in (any 350 account): header link ${linkShown}, page loads the Sheet ${loaded}; when the Apps Script refuses: "Only newsletter admins can use this page." ${refusedShown}`);
 } catch (e) {
-  record(15, 'Setup: non-admins see no link and get "only admins"', false, String(e && e.stack || e));
+  record(15, 'Setup: anyone signed in gets it; a server refusal is shown', false, String(e && e.stack || e));
 }
 fakeAuth.email = ADMIN_EMAIL;
 
