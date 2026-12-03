@@ -86,3 +86,71 @@ test('sample mode never sends a real publish; its draft uses its own request, ad
   assert.ok(publish.indexOf('publishSampleDraft(btn, fragment);') < publish.indexOf("action: 'publish'"));
   assert.ok(publish.indexOf('if (state.demo) {') < publish.indexOf("action: 'publish'"), 'pretend publish returns first');
 });
+
+// ---- Setup and reminders: lead, admin and submitter emails stay private
+// Code only: comments that explain the rules ("never localStorage") don't count.
+const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
+const setupJs = code(read('setup.js'));
+const setupHelpers = code(read('setup-helpers.js'));
+const setupFake = code(read('setup-fake.js'));
+
+test('setup code stores nothing and logs nothing', () => {
+  for (const [name, src] of [['setup.js', setupJs], ['setup-helpers.js', setupHelpers], ['setup-fake.js', setupFake]]) {
+    assert.ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(src), name + ' must not use browser storage');
+    assert.ok(!/\bconsole\s*\./.test(src), name + ' must not log');
+  }
+  // The saved arrangement (sessionStorage) has no place for people's details.
+  const emptyState = app.slice(app.indexOf('function emptyState'), app.indexOf('// Small helpers'));
+  assert.ok(!/lead|admin|you|email/i.test(code(emptyState).replace(/emailImageUrl/g, '')), 'saved state has no lead/admin/email fields');
+  // Who you are is a plain in-memory variable.
+  assert.match(app, /var you = null;\s+\/\/ \{ email, isAdmin \} from the Apps Script, memory only/);
+});
+
+test('setup code never builds HTML from text and never puts details in the address bar', () => {
+  assert.ok(!/\.innerHTML\s*=/.test(setupJs), 'setup.js uses textContent/el() only');
+  assert.ok(!/insertAdjacentHTML|outerHTML\s*=|document\.write/.test(setupJs));
+  assert.ok(!/location\.(href|search)\s*=|history\.(push|replace)State/.test(setupJs), 'setup.js never changes the URL');
+  // The only addresses app.js puts in the hash are the two page names.
+  const hashWrites = code(app).match(/location\.hash\s*=(?!=)\s*[^;]+/g) || [];
+  hashWrites.forEach((h) => assert.match(h, /=\s*'#(setup|steps)'$/, h));
+});
+
+test('the browser never sends email or calls Google services other than sign-in', () => {
+  for (const [name, src] of [['setup.js', setupJs], ['app.js', app]]) {
+    assert.ok(!/mailto:|gmail|sendBeacon|XMLHttpRequest|googleapis\.com|script\.google\.com/i.test(src), name);
+  }
+  assert.ok(!/\bfetch\s*\(/.test(setupJs), 'setup.js talks to the server only through api.call');
+  // setup-fake.js never sends anything: no network at all.
+  assert.ok(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon|UrlFetchApp|MailApp|GmailApp/.test(setupFake));
+});
+
+test('the browser never chooses who an email goes to', () => {
+  // Sending only names the kind (and force); recipients come from what the server saved.
+  const sends = setupJs.match(/'sendReminders',\s*\{[^}]*\}/g) || [];
+  assert.equal(sends.length, 1);
+  assert.match(sends[0], /\{ kind: kind, force: force === true \}/);
+  const previews = setupJs.match(/'reminderPreview',\s*\{[^}]*\}/g) || [];
+  assert.equal(previews.length, 1);
+  assert.match(previews[0], /\{ kind: kind \}/);
+  assert.match(setupJs, /'sendTestReminder'\)/, 'the test reminder sends no address');
+});
+
+test('nothing reads submitters\' contact emails', () => {
+  for (const src of [setupJs, app, setupFake]) {
+    assert.ok(!/contactEmail|Contact Email|submitterEmail/i.test(src));
+  }
+  // Part F sends only ids and headlines.
+  assert.match(app, /includedItems\(\)\.map\(function \(i\) \{ return \{ id: i\.id, headline: i\.headline \}; \}\)/);
+});
+
+test('server error text never shows an email address', () => {
+  assert.match(app, /function replyError\(data\) \{\s+var said = typeof data\.error === 'string' \? N350\.removeEmails\(/);
+  const N350 = require('../render-board.js');
+  assert.equal(N350.removeEmails('Could not reach ana@example.org.'), 'Could not reach [email removed].');
+});
+
+test('no secrets in the new files', () => {
+  for (const src of [setupJs, setupHelpers, setupFake]) {
+    assert.ok(!/AKfycb|apps\.googleusercontent\.com|password\s*[:=]\s*['"][^'"]+/i.test(src));
+  }
+});

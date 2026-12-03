@@ -1061,6 +1061,16 @@ async function setValue(page, sel, value) {
   }, sel, value);
 }
 
+// True when none of the given details is in storage, the address or the console.
+async function noPeopleLeak(page, secrets) {
+  const where = await page.evaluate(() => {
+    const dump = (st) => { const o = {}; for (let i = 0; i < st.length; i++) o[st.key(i)] = st.getItem(st.key(i)); return JSON.stringify(o); };
+    return [dump(localStorage), dump(sessionStorage), document.cookie, location.href, document.title].join('\n');
+  });
+  const all = where + '\n' + page.consoleLog.join('\n') + '\n' + page.url();
+  return !secrets.some((x) => all.includes(x));
+}
+
 // Clicks a button found at click time (the page may have just redrawn it).
 async function clickId(page, id) {
   await page.waitForFunction((id) => document.getElementById(id), { timeout: 10000 }, id);
@@ -1186,6 +1196,7 @@ try {
   }));
   notes.persisted = after.title === 'January 2027' && after.slug === 'jan-27-newsletter' && after.team === 'Climate Action' &&
     after.leads === 'Ana, Ben, Cam' && /Closed/.test(after.formState);
+  notes.noLeak = await noPeopleLeak(page, ['ana@example.org', 'ben@example.org', 'Ana, Ben, Cam', ADMIN_EMAIL, 'other@350seattle.org']);
   await page.screenshot({ path: path.join(out, 'setup-admin-1280.png'), fullPage: true });
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(16, 'Setup: an admin completes Get started; saves persist', failed.length === 0,
@@ -1279,7 +1290,8 @@ try {
   const d2 = await waitDialog(page);
   notes.alreadyNote = /already sent for this issue/.test(d2.body);
   await page.click('#ask-confirm');
-  await closedDialog(page);
+  // The "Send it again?" dialog can open the moment the first one closes.
+  await page.waitForFunction(() => document.getElementById('ask-dialog').open && /again/.test(document.getElementById('ask-title').textContent), { timeout: 10000 });
   const d3 = await waitDialog(page);
   notes.forceDialog = /Send it again\?/.test(d3.title) && /already sent on/.test(d3.body);
   await page.click('#ask-cancel');
@@ -1289,8 +1301,7 @@ try {
   await clickId(page, 'rem-send-first');
   await waitDialog(page);
   await page.click('#ask-confirm');
-  await closedDialog(page);
-  await waitDialog(page);
+  await page.waitForFunction(() => document.getElementById('ask-dialog').open && /again/.test(document.getElementById('ask-title').textContent), { timeout: 10000 });
   await page.click('#ask-confirm');
   await waitStatus(page, 'sec-reminders', /^Sent/);
   notes.forced = countOf(page, 'sendReminders', (b) => b.force === true) === 1;
@@ -1317,6 +1328,8 @@ try {
   });
   // Nothing went to an email service from the browser
   notes.noEmailFromBrowser = !page.requests.some((r) => !r.url.startsWith(FAKE_SCRIPT));
+  // Lead emails, lead names and admin emails never reach storage, the URL or the console.
+  notes.noLeak = await noPeopleLeak(page, ['ana@example.org', 'ben@example.org', 'cam@example.org', 'eli@example.org', 'Ben, Cam', ADMIN_EMAIL]);
   await page.screenshot({ path: path.join(out, 'setup-reminders.png'), fullPage: true });
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(18, 'Setup: reminders are previewed, sent once, resend needs a second yes', failed.length === 0,
@@ -1415,6 +1428,11 @@ try {
   const fails = Object.values(snap.lhr.audits).filter((a) => a.score === 0 && a.scoreDisplayMode === 'binary').map((a) => a.id);
   fs.writeFileSync(path.join(out, 'lighthouse-setup.json'), JSON.stringify(snap.lhr, null, 1));
   notes.lighthouse = score === 100;
+  // Phone width: no sideways scrolling (the teams table scrolls inside its box).
+  await page.setViewport({ width: 375, height: 800 });
+  await sleep(300);
+  notes.phoneNoSideScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  await page.screenshot({ path: path.join(out, 'setup-375.png'), fullPage: true });
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(20, 'Setup in sample mode: nothing sent; keyboard; Lighthouse 100', failed.length === 0,
     (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + `outside requests ${outside.length} ${JSON.stringify(outside)}; keyboard reached ${seen.size} controls` +
