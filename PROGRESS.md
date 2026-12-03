@@ -166,6 +166,6 @@ Design:
 Stages (commit after each):
 - [x] A. setup-helpers.js + unit tests (9 tests)
 - [x] B. setup-fake.js + unit tests (5 tests)
-- [ ] C. markup, styles, setup.js, app.js wiring, part F
+- [x] C. markup, styles, setup.js, app.js wiring, part F (smoke-tested in sample mode)
 - [ ] D. e2e: fake endpoint on setup-fake.js; new checks for admin/non-admin, get-started, teams/Form, reminders (preview/cancel/confirm once/needsForce/test/automatic), markSent, forbidden/reauth, arrangement kept; Lighthouse on the setup page; keyboard path
 - [ ] E. app-safety tests for emails (storage, URL, console, errors); README + contract appendix; commit, push

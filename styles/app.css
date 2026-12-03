@@ -904,6 +904,17 @@ main.nb-wrap {
   }
 }
 
+/* Header links styled as buttons (Setup and reminders / Back to the steps) */
+.nb-app .nb-header a.nb-btn--quiet {
+  color: var(--nb-paper);
+  text-decoration: none;
+}
+
+.nb-app .nb-header a.nb-btn--quiet:hover {
+  background: var(--nb-paper);
+  color: var(--nb-ocean);
+}
+
 /* ---- Setup and reminders (admins only) ---- */
 .nb-setup-body {
   display: grid;

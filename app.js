@@ -9,6 +9,9 @@
  * - The arrangement (items, order, choices) is kept in sessionStorage
  *   so a refresh doesn't lose it. Failures never clear it.
  * - Nothing is ever logged.
+ * - Admins get the Setup and reminders page (setup.js, at #setup). Who is
+ *   an admin comes from the Apps Script ("me"); it is kept in memory only.
+ *   Lead and admin emails are never stored, logged or put in the URL.
  */
 (function () {
   'use strict';
@@ -22,6 +25,13 @@
     '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="10"><rect width="8" height="10" fill="#4254B0"/></svg>');
 
   var credential = null;   // { idToken, name, domain, exp }, memory only
+  var you = null;          // { email, isAdmin } from the Apps Script, memory only
+  var mePromise = null;
+  var setupPage = null;
+  var demoBackend = null;
+  var currentView = 'steps';
+  var ignoreHash = false;
+  var DEMO_YOU = { email: 'you@example.org', isAdmin: true };
   var pendingSignIn = null;
   var expiryTimer = null;
   var boardCss = '';       // text of styles/board.css
@@ -107,6 +117,7 @@
   // Messages (plain English, never technical details or the sign-in)
   // ------------------------------------------------------------------
   var MSG = {
+    forbidden: 'Only newsletter admins can do that.',
     signInNotSetUp: 'Signing in with your 350 email isn\'t set up yet. Whoever looks after the builder needs to add the Google client ID to config.js (see README). Until then you can try the sample data.',
     popupBlocked: 'Your browser blocked the Google sign-in window. Allow pop-ups for this site, then click "Sign in" again.',
     signInCancelled: 'Sign-in was cancelled. Click "Sign in" to try again.',
@@ -121,7 +132,21 @@
     wrongAccount: 'That account isn\'t a 350 Seattle email. Please sign in with your @'
   };
 
-  function UserError(message) { this.message = message; }
+  function UserError(message, extra) {
+    this.message = message;
+    var self = this;
+    Object.keys(extra || {}).forEach(function (k) { self[k] = extra[k]; });
+  }
+
+  // Turns an {ok:false} reply into a plain-language error. Text from the
+  // server never shows an email address.
+  function replyError(data) {
+    var said = typeof data.error === 'string' ? N350.removeEmails(data.error.trim()).slice(0, 300) : '';
+    if (data.forbidden === true) return new UserError(MSG.forbidden, { forbidden: true, said: said });
+    if (data.needsForce === true) return new UserError(said || 'That was already done for this issue.', { needsForce: true, said: said });
+    if (said) return new UserError('The newsletter sheet said: "' + said + '". Your arrangement has been kept.', { said: said });
+    return new UserError(MSG.badShape);
+  }
 
   function showMessage(kind, text, opts) {
     opts = opts || {};
@@ -222,13 +247,12 @@
         if (data.ok === false && data.reauth === true) {
           credential = null;
           updateSignInUi();
-          throw new UserError(typeof data.error === 'string' && data.error.trim()
-            ? 'The newsletter sheet said: "' + data.error.trim().slice(0, 300) + '". Please sign in again. Your arrangement has been kept.'
-            : MSG.signInAgain);
+          var said = typeof data.error === 'string' ? N350.removeEmails(data.error.trim()).slice(0, 300) : '';
+          throw new UserError(said
+            ? 'The newsletter sheet said: "' + said + '". Please sign in again. Your arrangement has been kept.'
+            : MSG.signInAgain, { reauth: true });
         }
-        if (data.ok === false && typeof data.error === 'string' && data.error.trim()) {
-          throw new UserError('The newsletter sheet said: "' + data.error.trim().slice(0, 300) + '". Your arrangement has been kept.');
-        }
+        if (data.ok === false) throw replyError(data);
         throw new UserError(MSG.badShape);
       }
       return data;
@@ -400,7 +424,11 @@
       // When the sign-in runs out, lock the Sheet again.
       window.clearTimeout(expiryTimer);
       expiryTimer = window.setTimeout(updateSignInUi, Math.max(0, cred.exp * 1000 - Date.now() - 59000));
+      you = null;
+      mePromise = null;
+      if (setupPage) setupPage.reset();
       p.resolve(cred);
+      refreshMe();
     }
     updateSignInUi();
   }
@@ -445,6 +473,11 @@
 
   function signOut() {
     credential = null;
+    you = null;
+    mePromise = null;
+    if (setupPage) setupPage.reset();
+    updateAdminUi();
+    if (currentView === 'setup') setupPage.enter();
     updateSignInUi();
     announce('Signed out.');
     $('#signin-btn').focus();
@@ -506,6 +539,8 @@
     ready.then(function () {
       setBusy(btn, true, 'Loading…');
       return callScript({ action: 'items', idToken: credential.idToken }).then(function (data) {
+        you = readYou(data.you); // missing = not an admin
+        updateAdminUi();
         acceptData(data, false);
         afterLoad();
       });
@@ -1351,6 +1386,11 @@
     if (n === 4) renderCheck();
     if (n === 5) renderShare();
     renderSteps();
+    if (currentView === 'setup') {
+      // Loading in the background while Setup is showing: keep Setup.
+      $all('.nb-step-panel').forEach(function (p) { p.hidden = true; });
+      return;
+    }
     if (opts.focus !== false) {
       var h = $('#step-' + n + '-title');
       if (h) h.focus();
@@ -1536,6 +1576,179 @@
   // ------------------------------------------------------------------
   // Start up
   // ------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Who you are, and the Setup and reminders page
+  // ------------------------------------------------------------------
+  function isDemoMode() {
+    return state.demo || /(?:^|[?&])demo=1(?:&|$)/.test(window.location.search);
+  }
+
+  function readYou(v) {
+    return v && typeof v === 'object'
+      ? { email: typeof v.email === 'string' ? v.email : '', isAdmin: v.isAdmin === true }
+      : { email: '', isAdmin: false };
+  }
+
+  function currentYou() {
+    return isDemoMode() ? DEMO_YOU : you;
+  }
+
+  // Asks the Apps Script who is signed in and whether they're an admin.
+  // An older script that doesn't know "me" means: not an admin.
+  function refreshMe() {
+    if (isDemoMode()) { updateAdminUi(); return Promise.resolve(DEMO_YOU); }
+    if (!signedIn()) { you = null; updateAdminUi(); return Promise.resolve(null); }
+    if (mePromise) return mePromise;
+    mePromise = callScript({ action: 'me', idToken: credential.idToken }).then(function (d) {
+      you = readYou(d.you);
+    }, function () {
+      you = { email: '', isAdmin: false };
+    }).then(function () {
+      mePromise = null;
+      updateAdminUi();
+      return you;
+    });
+    return mePromise;
+  }
+
+  function updateAdminUi() {
+    var who = currentYou();
+    var admin = !!(who && who.isAdmin);
+    $('#setup-link').hidden = !admin || currentView === 'setup';
+    $('#steps-link').hidden = currentView !== 'setup';
+  }
+
+  // Setup actions: the real Apps Script, or the fake in sample mode.
+  function callAdmin(action, payload) {
+    if (isDemoMode()) {
+      if (!demoBackend) demoBackend = window.N350SetupFake.create({ state: window.N350SetupFake.sampleState(DEMO_YOU.email) });
+      var reply = demoBackend.handle(action, JSON.parse(JSON.stringify(payload || {})), DEMO_YOU.email);
+      return new Promise(function (resolve, reject) {
+        window.setTimeout(function () { if (reply.ok) resolve(reply); else reject(replyError(reply)); }, 120);
+      });
+    }
+    if (!signedIn()) return Promise.reject(new UserError(MSG.signInAgain, { reauth: true }));
+    var body = Object.assign({}, payload || {});
+    body.action = action;
+    body.idToken = credential.idToken;
+    return callScript(body);
+  }
+
+  // A confirmation dialog. Resolves true (confirm) or false (cancel, Esc).
+  // Focus stays inside while it's open and goes back where it was after.
+  var pendingAsk = null;
+  function openConfirm(opts) {
+    var dialog = $('#ask-dialog');
+    if (dialog.open) return Promise.resolve(false);
+    $('#ask-title').textContent = opts.title || 'Are you sure?';
+    var body = $('#ask-body');
+    body.textContent = '';
+    (Array.isArray(opts.body) ? opts.body : [el('p', { text: String(opts.body || '') })]).forEach(function (n) { body.appendChild(n); });
+    var yes = $('#ask-confirm');
+    yes.textContent = opts.confirmText || 'OK';
+    yes.disabled = !!opts.confirmDisabled;
+    return new Promise(function (resolve) {
+      pendingAsk = { resolve: resolve, returnFocus: opts.returnFocus || document.activeElement };
+      dialog.returnValue = '';
+      dialog.showModal();
+      (yes.disabled ? $('#ask-cancel') : yes).focus();
+    });
+  }
+
+  function onAskClose() {
+    var p = pendingAsk;
+    pendingAsk = null;
+    if (!p) return;
+    var target = p.returnFocus;
+    if (target && target.id && !document.body.contains(target)) target = document.getElementById(target.id);
+    if (target && document.body.contains(target)) target.focus();
+    p.resolve($('#ask-dialog').returnValue === 'yes');
+  }
+
+  function routeFromHash() {
+    return window.location.hash === '#setup' ? 'setup' : 'steps';
+  }
+
+  function showSetupView() {
+    currentView = 'setup';
+    $('.nb-steps-nav').hidden = true;
+    $all('.nb-step-panel').forEach(function (p) { p.hidden = true; });
+    $('#setup-page').hidden = false;
+    updateAdminUi();
+    setupPage.enter();
+    $('#setup-title').focus();
+    window.scrollTo(0, 0);
+  }
+
+  function showStepsView(focus) {
+    currentView = 'steps';
+    $('#setup-page').hidden = true;
+    $('.nb-steps-nav').hidden = false;
+    updateAdminUi();
+    goTo(state.step, { focus: focus !== false });
+  }
+
+  function applyRoute(focus) {
+    if (routeFromHash() === 'setup') showSetupView();
+    else showStepsView(focus);
+  }
+
+  function onHashChange() {
+    if (ignoreHash) { ignoreHash = false; return; }
+    var view = routeFromHash();
+    if (view === currentView) return;
+    if (currentView === 'setup' && setupPage.isDirty() &&
+        !window.confirm('You have unsaved changes on the Setup page. Leave without saving them?')) {
+      ignoreHash = true;
+      window.location.hash = '#setup';
+      return;
+    }
+    applyRoute();
+  }
+
+  function onBeforeUnload(event) {
+    if (setupPage && setupPage.isDirty()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
+
+  // Step 5, part F: after the EveryAction email goes out.
+  function markSentClick() {
+    var btn = $('#mark-sent-btn');
+    var status = $('#mark-sent-status');
+    if (btn.dataset.busy) return;
+    if (!hasData()) { status.textContent = 'Load this issue\'s blurbs first.'; return; }
+    var items = includedItems().map(function (i) { return { id: i.id, headline: i.headline }; });
+    if (!items.length) { status.textContent = 'No blurbs are included, so there\'s nothing to mark.'; return; }
+    // Signing in must start straight from the click.
+    var ready = isDemoMode() || signedIn() ? Promise.resolve() : signIn();
+    ready.then(function () {
+      return openConfirm({
+        title: 'Mark ' + items.length + ' blurb' + (items.length === 1 ? '' : 's') + ' as sent?',
+        body: [el('p', { text: 'Do this after the EveryAction email has gone out.' }),
+          el('p', { text: 'These blurbs won\'t appear in the next issue. They stay in the Sheet.' })],
+        confirmText: 'Mark ' + items.length + ' as sent',
+        returnFocus: btn
+      });
+    }).then(function (ok) {
+      if (!ok) { status.textContent = 'Nothing was changed.'; return; }
+      setBusy(btn, true, 'Marking…');
+      status.textContent = 'Marking…';
+      return callAdmin('markSent', { items: items }).then(function (r) {
+        var marked = Number(r.marked) || 0;
+        var skipped = Number(r.skipped) || 0;
+        status.textContent = 'Marked ' + marked + ' blurb' + (marked === 1 ? '' : 's') + ' as sent.' +
+          (skipped ? ' ' + skipped + ' couldn\'t be matched in the Sheet.' : '') +
+          (isDemoMode() ? ' (Sample mode: nothing was changed in the Sheet.)' : '');
+      }, function (err) {
+        status.textContent = asUserError(err);
+      }).then(function () { setBusy(btn, false); });
+    }).catch(function (err) {
+      status.textContent = asUserError(err);
+    });
+  }
+
   function wire() {
     $('#load-btn').addEventListener('click', loadFromSheet);
     $('#signin-btn').addEventListener('click', onSignInClick);
@@ -1570,6 +1783,29 @@
     $('#week-summary').addEventListener('input', onRecapInput);
     $('#week-summary').addEventListener('change', onRecapChange);
     document.addEventListener('click', onCopyField);
+    $('#mark-sent-btn').addEventListener('click', markSentClick);
+    $('#ask-cancel').addEventListener('click', function () { $('#ask-dialog').close('no'); });
+    $('#ask-confirm').addEventListener('click', function () {
+      if (this.disabled || !$('#ask-dialog').open) return;
+      $('#ask-dialog').close('yes');
+    });
+    $('#ask-dialog').addEventListener('close', onAskClose);
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    setupPage = window.N350SetupPage.create({
+      el: el,
+      helpers: window.N350Setup,
+      call: callAdmin,
+      isDemo: isDemoMode,
+      signedIn: signedIn,
+      signIn: signIn,
+      you: currentYou,
+      refreshMe: refreshMe,
+      confirm: openConfirm,
+      copyText: copyPlain,
+      asUserError: asUserError,
+      today: function () { return window.N350Setup.todayIso(); }
+    });
   }
 
   function start() {
@@ -1597,6 +1833,8 @@
       } else {
         goTo(1, { focus: false });
       }
+      updateAdminUi();
+      if (routeFromHash() === 'setup') showSetupView();
     });
   }
 
