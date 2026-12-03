@@ -13,6 +13,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { snapshot, navigation } from 'lighthouse';
+import { createRequire } from 'node:module';
+const requireCjs = createRequire(import.meta.url);
+const SetupFake = requireCjs('../../setup-fake.js');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -1002,6 +1005,417 @@ try {
     `final-check preview page ${snapScore}${snapFails.length ? ' (failing: ' + snapFails.join(', ') + ')' : ''}; published board ${navScore}${navFails.length ? ' (failing: ' + navFails.join(', ') + ')' : ''}`);
 } catch (e) {
   record(10, 'Lighthouse accessibility ≥ 95 on the preview', false, String(e && e.stack || e));
+}
+
+// ================================================= SETUP AND REMINDERS
+// Checks 15-20 drive the Setup page against a fake Apps Script built on
+// setup-fake.js, with state kept between calls.
+const ADMIN_EMAIL = 'admin@350seattle.org';
+
+function emailFromToken(idToken) {
+  try { return JSON.parse(Buffer.from(String(idToken).split('.')[1], 'base64url').toString()).email || ''; } catch (e) { return ''; }
+}
+
+// A fake web app: setup actions go to the fake; "items" returns the sample
+// blurbs. overrides[action] = reply sends that reply once instead.
+function setupMock(fake, overrides = {}) {
+  return (body) => {
+    const once = overrides[body.action];
+    if (once) { delete overrides[body.action]; return { body: JSON.stringify(once) }; }
+    const email = emailFromToken(body.idToken);
+    if (body.action === 'items') {
+      const reply = JSON.parse(JSON.stringify(sample));
+      reply.you = fake.handle('me', {}, email).you;
+      return { body: JSON.stringify(reply) };
+    }
+    return { body: JSON.stringify(fake.handle(body.action, body, email)) };
+  };
+}
+
+const countOf = (page, action, pred) => page.requests.filter((r) => {
+  const b = JSON.parse(r.body || '{}');
+  return b.action === action && (!pred || pred(b));
+}).length;
+
+async function signInHere(page) {
+  await page.click('#signin-btn');
+  await page.waitForFunction(() => !document.getElementById('signin-status').hidden, { timeout: 15000 });
+}
+
+async function openSetup(page) {
+  await page.evaluate(() => { window.location.hash = '#setup'; });
+  await page.waitForFunction(() => !document.getElementById('setup-page').hidden, { timeout: 10000 });
+}
+
+async function waitStatus(page, sec, re, timeout = 10000) {
+  await page.waitForFunction((sec, src) => new RegExp(src).test(document.querySelector('#' + sec + ' .nb-status').textContent),
+    { timeout }, sec, re.source);
+  return page.$eval('#' + sec + ' .nb-status', (e) => e.textContent);
+}
+
+async function setValue(page, sel, value) {
+  await page.evaluate((sel, value) => {
+    const el = document.querySelector(sel);
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, sel, value);
+}
+
+async function waitDialog(page) {
+  await page.waitForSelector('#ask-dialog[open]', { timeout: 10000 });
+  return page.evaluate(() => ({
+    title: document.getElementById('ask-title').textContent,
+    body: document.getElementById('ask-body').textContent,
+    confirm: document.getElementById('ask-confirm').textContent,
+    disabled: document.getElementById('ask-confirm').disabled
+  }));
+}
+
+async function closedDialog(page) {
+  await page.waitForFunction(() => !document.getElementById('ask-dialog').open, { timeout: 10000 });
+}
+
+// ============================================================= CHECK 15
+// Not an admin: no setup link, and the address shows "only admins".
+try {
+  fakeAuth.email = 'volunteer@350seattle.org';
+  const state = SetupFake.emptyState();
+  state.settings.adminEmails = ADMIN_EMAIL;
+  const fake = SetupFake.create({ state });
+  const page = await newPage({ mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html#setup', { waitUntil: 'networkidle0' });
+  const before = await page.evaluate(() => document.getElementById('setup-gate').textContent);
+  await page.evaluate(() => { window.location.hash = '#steps'; });
+  await page.waitForFunction(() => document.getElementById('setup-page').hidden);
+  await signInHere(page);
+  await page.waitForFunction(() => document.getElementById('signin-status').textContent.length > 0);
+  await sleep(500);
+  const linkHidden = await page.evaluate(() => document.getElementById('setup-link').getBoundingClientRect().height === 0);
+  await openSetup(page);
+  await page.waitForFunction(() => /Only newsletter admins can use this page/.test(document.getElementById('setup-gate').textContent), { timeout: 10000 });
+  const bodyHidden = await page.evaluate(() => document.getElementById('setup-body').hidden);
+  const noAdminCalls = countOf(page, 'adminState') === 0;
+  const meCalled = countOf(page, 'me') >= 1;
+  const ok = /Sign in with your 350 email to use this page/.test(before) && linkHidden && bodyHidden && noAdminCalls && meCalled;
+  record(15, 'Setup: non-admins see no link and get "only admins"', ok,
+    `signed out: asks to sign in ${/Sign in/.test(before)}; signed in as a non-admin: no header link ${linkHidden}, "Only newsletter admins can use this page." ${bodyHidden}, no admin data requested ${noAdminCalls}`);
+  await page.browserContext().close();
+} catch (e) {
+  record(15, 'Setup: non-admins see no link and get "only admins"', false, String(e && e.stack || e));
+}
+fakeAuth.email = ADMIN_EMAIL;
+
+// ============================================================= CHECK 16
+// An admin completes "Get started" from an empty Sheet; saves persist.
+try {
+  const state = SetupFake.emptyState();
+  state.settings.adminEmails = ADMIN_EMAIL + ', other@350seattle.org';
+  const fake = SetupFake.create({ state });
+  const page = await newPage({ mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await page.click('#setup-link');
+  await page.waitForFunction(() => !document.getElementById('setup-body').hidden && document.querySelector('#sec-start .nb-checklist'), { timeout: 10000 });
+  const notes = {};
+  notes.fourToDo = await page.$$eval('#sec-start .nb-checklist li:not(.is-done)', (l) => l.length) === 4;
+  // Create the Form: off with no teams, and clicking sends nothing.
+  notes.createOff = await page.$eval('#form-create', (b) => b.getAttribute('aria-disabled') === 'true');
+  await page.click('#form-create');
+  await sleep(300);
+  notes.noCreateCall = countOf(page, 'createForm') === 0;
+  // Build the tabs
+  await page.click('#start-build-tabs');
+  notes.tabs = /Built the Sheet's tabs/.test(await waitStatus(page, 'sec-start', /Built|existed/));
+  // Add a team (a bad email first)
+  await page.click('#team-add');
+  await setValue(page, '#team-0-name', 'Climate Action');
+  await setValue(page, '#team-0-leadNames', 'Ana, Ben');
+  await setValue(page, '#team-0-leadEmails', 'ana@example.org, nope');
+  notes.dirtyShown = /not saved yet/.test(await page.$eval('#sec-teams .nb-status', (e) => e.textContent));
+  await page.click('#teams-save');
+  notes.badEmail = /isn't a complete email address/.test(await page.$eval('#team-0-leadEmails-err', (e) => e.textContent)) && countOf(page, 'saveTeams') === 0;
+  await setValue(page, '#team-0-leadEmails', 'ana@example.org, ben@example.org');
+  await page.click('#teams-save');
+  notes.teamSaved = /^Saved\.$/.test(await waitStatus(page, 'sec-teams', /^Saved/));
+  // Create the Form
+  await page.waitForFunction(() => document.getElementById('form-create').getAttribute('aria-disabled') !== 'true');
+  await page.click('#form-create');
+  notes.formMade = /The Form is ready/.test(await waitStatus(page, 'sec-form', /ready|said/));
+  const formUrl = await page.$eval('#form-url', (e) => e.value);
+  notes.formUrl = /^https:\/\/forms\.gle\//.test(formUrl);
+  notes.noEditLink = !(await page.evaluate(() => /docs\.google\.com\/forms\/[^"'\s]*\/edit/.test(document.body.innerHTML)));
+  // Saving teams now reports the Form update
+  await setValue(page, '#team-0-leadNames', 'Ana, Ben, Cam');
+  await page.click('#teams-save');
+  notes.formUpdated = /Form's team list was updated/.test(await waitStatus(page, 'sec-teams', /Saved/));
+  // Close and reopen the Form
+  await page.click('#form-toggle');
+  notes.closed = /The Form is closed/.test(await waitStatus(page, 'sec-form', /closed|open again/));
+  // This issue: slug suggested from the title
+  await setValue(page, '#issue-title', 'January 2027');
+  notes.slug = await page.$eval('#issue-slug', (e) => e.value) === 'jan-27-newsletter';
+  await setValue(page, '#issue-deadline', '2027-01-15');
+  await page.click('#issue-save');
+  notes.issueSaved = /^Saved\.$/.test(await waitStatus(page, 'sec-issue', /^Saved|said/));
+  notes.startHidden = await page.$eval('#sec-start', (e) => e.hidden);
+  // Start a new issue (confirm)
+  await page.click('#issue-new');
+  const d = await waitDialog(page);
+  notes.newIssueDialog = /Last issue's blurbs stay in the Sheet/.test(d.body) && /from today on count/.test(d.body);
+  await page.click('#ask-confirm');
+  await closedDialog(page);
+  notes.started = /Started "January 2027" today/.test(await waitStatus(page, 'sec-issue', /Started|said/));
+  // Reload: saves are still there (fresh sign-in, data from the fake)
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.evaluate(() => { window.location.hash = '#steps'; });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await openSetup(page);
+  await page.waitForFunction(() => document.getElementById('issue-title') && document.getElementById('team-0-name'), { timeout: 10000 });
+  const after = await page.evaluate(() => ({
+    title: document.getElementById('issue-title').value, slug: document.getElementById('issue-slug').value,
+    team: document.getElementById('team-0-name').value, leads: document.getElementById('team-0-leadNames').value,
+    formState: document.getElementById('form-state').textContent
+  }));
+  notes.persisted = after.title === 'January 2027' && after.slug === 'jan-27-newsletter' && after.team === 'Climate Action' &&
+    after.leads === 'Ana, Ben, Cam' && /Closed/.test(after.formState);
+  await page.screenshot({ path: path.join(out, 'setup-admin-1280.png'), fullPage: true });
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(16, 'Setup: an admin completes Get started; saves persist', failed.length === 0,
+    failed.length ? 'failed: ' + failed.join(', ') + ' ' + JSON.stringify(after)
+      : 'tabs built, Create off until a team exists, bad email caught, team saved, Form created (public link only), Form update reported, Form closed, slug jan-27-newsletter suggested, new issue confirmed, all still there after reload');
+  await page.browserContext().close();
+} catch (e) {
+  record(16, 'Setup: an admin completes Get started; saves persist', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 17
+// A failed Form update shows the warning; forbidden and reauth replies.
+try {
+  const state = SetupFake.sampleState(ADMIN_EMAIL);
+  state.form = { exists: true, url: 'https://forms.gle/fake-existing', accepting: true };
+  const fake = SetupFake.create({ state, options: { failFormUpdate: true } });
+  const overrides = {};
+  const page = await newPage({ mock: setupMock(fake, overrides) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await openSetup(page);
+  await page.waitForFunction(() => document.getElementById('team-0-name'), { timeout: 10000 });
+  await setValue(page, '#team-1-leadNames', 'Ben, Cam, Dee');
+  await page.click('#teams-save');
+  const warn = await waitStatus(page, 'sec-teams', /Saved|said/);
+  const warnClass = await page.$eval('#sec-teams .nb-status', (e) => e.className);
+  // forbidden on a save
+  overrides.saveSections = { ok: false, error: 'Only newsletter admins can do that.', forbidden: true };
+  await setValue(page, '#section-0', 'Take action now');
+  await page.click('#sections-save');
+  const forbidden = await waitStatus(page, 'sec-sections', /admins/);
+  // reauth on a save: the sign-in is forgotten
+  overrides.saveSettings = { ok: false, error: 'Please sign in again.', reauth: true };
+  await setValue(page, '#admin-emails', ADMIN_EMAIL + ', new@350seattle.org');
+  await page.click('#admins-save');
+  const reauth = await waitStatus(page, 'sec-admins', /sign in again/i);
+  const signedOut = await page.evaluate(() => document.getElementById('signin-status').hidden);
+  const stillDirty = await page.evaluate(() => document.getElementById('sec-admins').classList.contains('is-dirty'));
+  // forbidden when loading the page: "only admins"
+  overrides.adminState = { ok: false, error: 'Only newsletter admins can do that.', forbidden: true };
+  await page.evaluate(() => { window.location.hash = '#steps'; });
+  await page.waitForFunction(() => document.getElementById('setup-page').hidden || document.querySelector('dialog[open]'));
+  // Leaving with unsaved edits asks first; accept it.
+  page.once('dialog', (dlg) => dlg.accept());
+  await sleep(300);
+  await signInHere(page);
+  await openSetup(page);
+  await page.waitForFunction(() => /Only newsletter admins can use this page/.test(document.getElementById('setup-gate').textContent), { timeout: 10000 });
+  const ok = /couldn't be updated/.test(warn) && /nb-status--warn/.test(warnClass) && /Only newsletter admins can do that/.test(forbidden) &&
+    /sign in again/i.test(reauth) && signedOut && stillDirty;
+  record(17, 'Setup: failed Form update, forbidden and reauth replies', ok,
+    `Form update failure: "${warn.slice(0, 70)}…" (${warnClass}); forbidden: "${forbidden}"; reauth: signed out ${signedOut}, edits kept ${stillDirty}; forbidden page load shows "only admins"`);
+  await page.browserContext().close();
+} catch (e) {
+  record(17, 'Setup: failed Form update, forbidden and reauth replies', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 18
+// Reminders: preview, cancel, send once, needsForce, test, automatic.
+try {
+  const fake = SetupFake.create({ state: SetupFake.sampleState(ADMIN_EMAIL) });
+  const page = await newPage({ mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await openSetup(page);
+  await page.waitForFunction(() => document.getElementById('rem-send-first'), { timeout: 10000 });
+  const notes = {};
+  // Preview then cancel: nothing sent, focus back on the button
+  await page.click('#rem-send-first');
+  const d1 = await waitDialog(page);
+  notes.preview = d1.confirm === 'Send 4 emails' && !d1.disabled && /Climate Justice/.test(d1.body) && /ben@example\.org, cam@example\.org/.test(d1.body) &&
+    /Art Builds: No lead email/.test(d1.body) && /Emails left today: 1500/.test(d1.body) && /Hi Ana/.test(d1.body);
+  // Focus stays inside the dialog
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+  notes.trapped = await page.evaluate(() => document.getElementById('ask-dialog').contains(document.activeElement));
+  await page.click('#ask-cancel');
+  await closedDialog(page);
+  notes.cancelSendsNothing = countOf(page, 'sendReminders') === 0 && /Nothing was sent/.test(await waitStatus(page, 'sec-reminders', /Nothing/));
+  notes.focusBack = await page.evaluate(() => document.activeElement && document.activeElement.id === 'rem-send-first');
+  // Confirm with a double click: exactly one send
+  await page.click('#rem-send-first');
+  await waitDialog(page);
+  await page.evaluate(() => { const b = document.getElementById('ask-confirm'); b.click(); b.click(); });
+  const sent = await waitStatus(page, 'sec-reminders', /^Sent|said/);
+  await sleep(400);
+  notes.sentOnce = countOf(page, 'sendReminders') === 1 && /^Sent 4 emails to 3 teams\. Skipped 1\./.test(sent);
+  // Again: the preview says it was already sent; the server asks for force
+  await page.click('#rem-send-first');
+  const d2 = await waitDialog(page);
+  notes.alreadyNote = /already sent for this issue/.test(d2.body);
+  await page.click('#ask-confirm');
+  await closedDialog(page);
+  const d3 = await waitDialog(page);
+  notes.forceDialog = /Send it again\?/.test(d3.title) && /already sent on/.test(d3.body);
+  await page.click('#ask-cancel');
+  await closedDialog(page);
+  await waitStatus(page, 'sec-reminders', /Nothing was sent/);
+  notes.noForceWithoutYes = countOf(page, 'sendReminders', (b) => b.force === true) === 0;
+  await page.click('#rem-send-first');
+  await waitDialog(page);
+  await page.click('#ask-confirm');
+  await closedDialog(page);
+  await waitDialog(page);
+  await page.click('#ask-confirm');
+  await waitStatus(page, 'sec-reminders', /^Sent/);
+  notes.forced = countOf(page, 'sendReminders', (b) => b.force === true) === 1;
+  // Double click on a send button: one preview
+  const previews = countOf(page, 'reminderPreview');
+  await page.evaluate(() => { const b = document.getElementById('rem-send-final'); b.click(); b.click(); });
+  const d4 = await waitDialog(page);
+  notes.onePreview = countOf(page, 'reminderPreview') === previews + 1;
+  notes.finalSkipsSubmitted = /Climate Justice: Already sent an update/.test(d4.body) && d4.confirm === 'Send 3 emails';
+  await page.click('#ask-cancel');
+  await closedDialog(page);
+  // Send me a test
+  await page.click('#rem-test');
+  notes.test = new RegExp('Sent a test reminder to your own address \\(' + ADMIN_EMAIL.replace('.', '\\.') + '\\)').test(await waitStatus(page, 'sec-reminders', /test/));
+  // Automatic reminders
+  await page.click('#rem-auto');
+  await waitStatus(page, 'sec-reminders', /Automatic reminders are/);
+  notes.automatic = await page.evaluate(() => document.getElementById('rem-auto').getAttribute('aria-checked') === 'true' &&
+    /On\. Next run: 2026-12-06 9:00 AM/.test(document.getElementById('rem-auto-state').textContent));
+  // The log shows what was sent, without anyone's email
+  notes.log = await page.evaluate(() => {
+    const t = document.querySelector('[aria-label="Recent reminders table"]');
+    return !!t && /Civic Action Team/.test(t.textContent) && !/@/.test(t.textContent);
+  });
+  // Nothing went to an email service from the browser
+  notes.noEmailFromBrowser = !page.requests.some((r) => !r.url.startsWith(FAKE_SCRIPT));
+  await page.screenshot({ path: path.join(out, 'setup-reminders.png'), fullPage: true });
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(18, 'Setup: reminders are previewed, sent once, resend needs a second yes', failed.length === 0,
+    failed.length ? 'failed: ' + failed.join(', ') + ' :: ' + JSON.stringify(d1).slice(0, 400)
+      : 'preview lists teams/emails/skipped/quota ("Send 4 emails"), focus kept in the dialog and returned, cancel sends nothing, double click sends once, already-sent needs a second confirmation, test reports its address, automatic shows next run, log has no emails');
+  await page.browserContext().close();
+} catch (e) {
+  record(18, 'Setup: reminders are previewed, sent once, resend needs a second yes', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 19
+// Mark as sent (step 5, F), and the arrangement survives a trip to Setup.
+try {
+  const fake = SetupFake.create({ state: SetupFake.sampleState(ADMIN_EMAIL) });
+  const page = await newPage({ mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.click('#to-sheet-btn');
+  await waitStep(page, 2);
+  await page.click('#load-btn');
+  await waitStep(page, 3);
+  await page.click('#down-0');
+  await page.click('#inc-6');
+  const arrangement = () => page.evaluate(() => {
+    const s = JSON.parse(sessionStorage.getItem('n350-arrangement'));
+    return JSON.stringify([s.categories, s.excluded, s.featured, s.step]);
+  });
+  const before = await arrangement();
+  const order = () => page.$$eval('#arrange-list .nb-item-headline', (e) => e.map((x) => x.textContent).join('|'));
+  const orderBefore = await order();
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await page.click('#setup-link');
+  await page.waitForFunction(() => !document.getElementById('setup-body').hidden, { timeout: 10000 });
+  const navHidden = await page.$eval('.nb-steps-nav', (n) => n.hidden);
+  await page.click('#steps-link');
+  await waitStep(page, 3);
+  const kept = (await arrangement()) === before && (await order()) === orderBefore;
+  // Part F
+  await page.click('.nb-step[data-step="5"]');
+  await waitStep(page, 5);
+  await page.click('#mark-sent-btn');
+  const d = await waitDialog(page);
+  const dialogOk = /Mark 7 blurbs as sent\?/.test(d.title) && /won't appear in the next issue/.test(d.body);
+  await page.click('#ask-confirm');
+  await page.waitForFunction(() => /^Marked/.test(document.getElementById('mark-sent-status').textContent), { timeout: 10000 });
+  const status = await page.$eval('#mark-sent-status', (e) => e.textContent);
+  const call = page.requests.map((r) => JSON.parse(r.body)).filter((b) => b.action === 'markSent');
+  const callOk = call.length === 1 && call[0].items.length === 7 && call[0].items.every((i) => /^row-\d+$/.test(i.id) && typeof i.headline === 'string') &&
+    Object.keys(call[0].items[0]).sort().join() === 'headline,id';
+  const ok = navHidden && kept && dialogOk && /^Marked 7 blurbs as sent\.$/.test(status) && callOk;
+  record(19, 'Mark as sent (step 5, F); arrangement kept across Setup', ok,
+    `arrangement and order unchanged after Setup and back: ${kept}; "${d.title}" → "${status}"; sent ids and headlines only: ${callOk}`);
+  await page.browserContext().close();
+} catch (e) {
+  record(19, 'Mark as sent (step 5, F); arrangement kept across Setup', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 20
+// Sample mode: Setup works with nothing sent anywhere; keyboard + Lighthouse.
+try {
+  const notes = {};
+  const page = await newPage({ width: 1280 });
+  const outside = [];
+  page.on('request', (r) => { if (!r.url().startsWith(ORIGIN)) outside.push(r.url()); });
+  await page.goto(ORIGIN + '/index.html?demo=1#setup', { waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => !document.getElementById('setup-body').hidden && document.getElementById('rem-send-first'), { timeout: 10000 });
+  notes.banner = await page.$eval('#setup-demo-banner', (e) => !e.hidden && /Nothing is saved to the Sheet, and no emails are sent/.test(e.textContent));
+  await page.click('#rem-send-first');
+  await waitDialog(page);
+  await page.click('#ask-confirm');
+  notes.demoSend = /^Sent/.test(await waitStatus(page, 'sec-reminders', /^Sent|said/));
+  notes.nothingSent = outside.length === 0;
+  // Keyboard only: every control on the page reachable, focus always visible
+  await page.evaluate(() => { document.getElementById('setup-title').focus(); window.scrollTo(0, 0); });
+  const seen = new Set();
+  const invisible = [];
+  for (let i = 0; i < 160; i++) {
+    await page.keyboard.press('Tab');
+    const f = await focusInfo(page);
+    if (f.tag === 'BODY') continue;
+    if (!f.visibleRing || !f.onScreen) invisible.push(f.tag + '#' + f.id);
+    if (f.id) seen.add(f.id);
+    if (f.id === 'admins-save') break;
+  }
+  const needed = ['issue-title', 'issue-slug', 'issue-deadline', 'issue-save', 'issue-new', 'form-create', 'team-0-name', 'team-0-active', 'team-0-remove',
+    'team-add', 'teams-save', 'section-0', 'section-add', 'sections-save', 'rem-first', 'rem-body', 'rem-save', 'rem-auto', 'rem-test',
+    'rem-send-first', 'rem-send-final', 'admin-emails', 'admins-save'];
+  const missed = needed.filter((id) => !seen.has(id));
+  notes.keyboard = missed.length === 0 && invisible.length === 0;
+  // Lighthouse accessibility on the Setup page
+  const flags = { onlyCategories: ['accessibility'], output: 'json', logLevel: 'error' };
+  const config = { extends: 'lighthouse:default', settings: { onlyCategories: ['accessibility'] } };
+  const snap = await snapshot(page, { config, flags });
+  const score = Math.round(snap.lhr.categories.accessibility.score * 100);
+  const fails = Object.values(snap.lhr.audits).filter((a) => a.score === 0 && a.scoreDisplayMode === 'binary').map((a) => a.id);
+  fs.writeFileSync(path.join(out, 'lighthouse-setup.json'), JSON.stringify(snap.lhr, null, 1));
+  notes.lighthouse = score === 100;
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(20, 'Setup in sample mode: nothing sent; keyboard; Lighthouse 100', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + `outside requests ${outside.length}; keyboard reached ${seen.size} controls` +
+    (missed.length ? ', missed ' + missed.join(',') : '') + (invisible.length ? ', focus not visible on ' + invisible.slice(0, 5).join(',') : '') +
+    `; Lighthouse accessibility ${score}` + (fails.length ? ' (failing: ' + fails.join(', ') + ')' : ''));
+  await page.browserContext().close();
+} catch (e) {
+  record(20, 'Setup in sample mode: nothing sent; keyboard; Lighthouse 100', false, String(e && e.stack || e));
 }
 
 await browser.close();
