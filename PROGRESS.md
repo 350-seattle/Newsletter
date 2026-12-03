@@ -172,3 +172,6 @@ Stages (commit after each):
 - Interpretations: step 5 already had part E (whole email), so "After the email goes out" is part F. markSent sends the blurbs included on the board (not left-out ones). "Start a new issue" sets issueOpens to the browser's date. reminderPreview subject/body are shown as given, labelled "shown for the first team". Server error text has email addresses removed before it is shown.
 - Fixes found while testing: date fields lost their focus ring on Chrome's calendar button (now focus-within); hidden screen-reader labels in the teams table widened the page on phones (table boxes are now position: relative); checklist text wrapped under its mark on phones.
 - Result (2026-12-03): 64 unit tests, 20/20 browser checks (15-20 new). Lighthouse accessibility 100 on the Setup page. The backend setup actions still need building in Apps Script to the contract (README appendix).
+
+### Reverted: removing sample mode from the Setup page (2026-12-03)
+The owner asked to go back: without sample mode the Setup link only shows for admins confirmed by the Apps Script ("me"), which isn't built yet, so the page seemed gone. Code is back to 957a8f3 (Setup works in sample mode with made-up data and a banner). Keep Setup's sample mode unless asked again.
