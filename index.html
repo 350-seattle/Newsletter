@@ -20,6 +20,8 @@
       </p>
       <div class="nb-header-tools">
         <span class="nb-badge" id="sample-badge" hidden>Sample mode</span>
+        <a class="nb-btn nb-btn--quiet" id="setup-link" href="#setup" hidden>Setup and reminders</a>
+        <a class="nb-btn nb-btn--quiet" id="steps-link" href="#steps" hidden>Back to the newsletter steps</a>
         <button type="button" class="nb-btn nb-btn--quiet" id="start-over">Start over</button>
       </div>
     </div>
@@ -203,13 +205,74 @@
             <iframe id="email-preview" class="nb-email-frame" title="Preview of the EveryAction email" sandbox=""></iframe>
           </details>
         </section>
+
+        <section class="nb-card" aria-labelledby="sent-title">
+          <h2 class="nb-h2" id="sent-title"><span class="nb-letter" aria-hidden="true">F</span> After the email goes out</h2>
+          <p class="nb-help">Once the EveryAction email has gone out, mark this issue's blurbs as sent, so they don't show up again in the next issue.</p>
+          <button type="button" class="nb-btn nb-btn--secondary" id="mark-sent-btn">Mark these blurbs as sent</button>
+          <p class="nb-status" id="mark-sent-status" role="status"></p>
+        </section>
       </div>
 
       <div class="nb-actions">
         <button type="button" class="nb-btn nb-btn--secondary" data-goto="4">Back to final check</button>
       </div>
     </section>
+
+    <!-- Setup and reminders (admins only) -->
+    <section class="nb-setup" id="setup-page" aria-labelledby="setup-title" hidden>
+      <h1 class="nb-title" id="setup-title" tabindex="-1">Setup and reminders</h1>
+      <p class="nb-lede">Everything about the newsletter Sheet, its submission Form, the teams and the reminder emails, in one place. Each part saves on its own.</p>
+      <p class="nb-msg nb-msg--info nb-setup-banner" id="setup-demo-banner" hidden>Sample mode: this page uses made-up teams and settings. Nothing is saved to the Sheet, and no emails are sent.</p>
+      <div id="setup-gate" class="nb-card" hidden></div>
+      <div id="setup-body" class="nb-setup-body" hidden>
+        <section class="nb-card nb-setup-section" id="sec-start" aria-labelledby="sec-start-title">
+          <h2 class="nb-h2" id="sec-start-title" tabindex="-1">Get started</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+        <section class="nb-card nb-setup-section" id="sec-issue" aria-labelledby="sec-issue-title">
+          <h2 class="nb-h2" id="sec-issue-title" tabindex="-1">This issue</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+        <section class="nb-card nb-setup-section" id="sec-form" aria-labelledby="sec-form-title">
+          <h2 class="nb-h2" id="sec-form-title" tabindex="-1">Submission Form</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+        <section class="nb-card nb-setup-section" id="sec-teams" aria-labelledby="sec-teams-title">
+          <h2 class="nb-h2" id="sec-teams-title" tabindex="-1">Teams</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+        <section class="nb-card nb-setup-section" id="sec-sections" aria-labelledby="sec-sections-title">
+          <h2 class="nb-h2" id="sec-sections-title" tabindex="-1">Sections</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+        <section class="nb-card nb-setup-section" id="sec-reminders" aria-labelledby="sec-reminders-title">
+          <h2 class="nb-h2" id="sec-reminders-title" tabindex="-1">Reminders</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+        <section class="nb-card nb-setup-section" id="sec-admins" aria-labelledby="sec-admins-title">
+          <h2 class="nb-h2" id="sec-admins-title" tabindex="-1">Who can use this page</h2>
+          <div class="nb-setup-content"></div>
+          <p class="nb-status" role="status"></p>
+        </section>
+      </div>
+    </section>
   </main>
+
+  <dialog class="nb-dialog nb-dialog--wide" id="ask-dialog" aria-labelledby="ask-title">
+    <h2 class="nb-h2" id="ask-title"></h2>
+    <div id="ask-body" class="nb-ask-body"></div>
+    <div class="nb-actions">
+      <button type="button" class="nb-btn nb-btn--secondary" id="ask-cancel">Cancel</button>
+      <button type="button" class="nb-btn" id="ask-confirm">OK</button>
+    </div>
+  </dialog>
 
   <dialog class="nb-dialog" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
     <form method="dialog">
@@ -228,6 +291,9 @@
   <script src="config.js"></script>
   <script src="render-board.js"></script>
   <script src="vendor/html-to-image-1.11.11.js"></script>
+  <script src="setup-helpers.js"></script>
+  <script src="setup-fake.js"></script>
+  <script src="setup.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

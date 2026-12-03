@@ -671,6 +671,7 @@
     previewImageLink: previewImageLink,
     previewAltText: previewAltText,
     containsEmail: containsEmail,
+    removeEmails: removeEmails,
     wordCount: wordCount,
     LIMITS: { SUMMARY_MAX: SUMMARY_MAX, BLURB_MAX_WORDS: BLURB_MAX_WORDS, MIN_ITEMS: MIN_ITEMS, RECAP_MAX_WORDS: RECAP_MAX_WORDS }
   };

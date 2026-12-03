@@ -903,3 +903,260 @@ main.nb-wrap {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- Setup and reminders (admins only) ---- */
+.nb-setup-body {
+  display: grid;
+  gap: 16px;
+}
+
+.nb-setup-banner {
+  margin: 0 0 16px;
+}
+
+.nb-setup-section.is-dirty {
+  box-shadow: inset 5px 0 0 var(--nb-warn-ink);
+}
+
+.nb-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+
+.nb-status--ok { color: var(--nb-ok-ink); }
+.nb-status--error { color: var(--nb-error-ink); }
+.nb-status--warn { color: var(--nb-warn-ink); }
+.nb-status--dirty { color: var(--nb-warn-ink); font-style: italic; }
+
+.nb-field {
+  min-width: 0;
+}
+
+.nb-field-msg {
+  margin: -6px 0 10px;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.nb-field-msg:empty {
+  margin: 0;
+}
+
+.nb-field-msg--error { color: var(--nb-error-ink); }
+.nb-field-msg--warn { color: var(--nb-warn-ink); }
+
+.nb-app .nb-input[aria-invalid="true"] {
+  border-color: var(--nb-error-ink);
+  box-shadow: inset 0 0 0 1px var(--nb-error-ink);
+}
+
+.nb-textarea-big {
+  min-height: 170px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.nb-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 16px;
+}
+
+@media (min-width: 700px) {
+  .nb-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.nb-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nb-checklist li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 0;
+}
+
+.nb-check-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--nb-ocean);
+  border-radius: 50%;
+  background: var(--nb-paper);
+  color: var(--nb-paper);
+  font-weight: 700;
+}
+
+.nb-checklist li.is-done .nb-check-mark {
+  background: var(--nb-ocean);
+}
+
+.nb-table-wrap {
+  max-width: 100%;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.nb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.nb-table th,
+.nb-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid #D5D3CC;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.nb-teams-table {
+  min-width: 780px;
+}
+
+.nb-teams-table .nb-input {
+  margin: 0;
+  min-width: 120px;
+}
+
+.nb-teams-table .nb-field-msg {
+  margin: 4px 0 0;
+}
+
+.nb-td-center {
+  text-align: center;
+}
+
+.nb-section-list {
+  margin: 8px 0;
+  padding-left: 1.6em;
+}
+
+.nb-section-list li {
+  margin: 0 0 8px;
+}
+
+.nb-section-list .nb-input {
+  margin: 0;
+}
+
+.nb-reminder-preview {
+  margin: 6px 0 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--nb-lichen);
+}
+
+.nb-preview-subject {
+  margin: 0 0 8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.nb-preview-body {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nb-rem-live {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #D5D3CC;
+}
+
+.nb-rem-live .nb-h3 {
+  margin: 14px 0 6px;
+}
+
+.nb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 6px 4px 0;
+  border: 0;
+  background: none;
+  color: var(--nb-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nb-switch-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 50px;
+  height: 28px;
+  border-radius: 999px;
+  background: #6B6E76;
+}
+
+.nb-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--nb-paper);
+}
+
+.nb-switch[aria-checked="true"] .nb-switch-track {
+  background: var(--nb-ocean);
+}
+
+.nb-switch[aria-checked="true"] .nb-switch-thumb {
+  left: 25px;
+}
+
+.nb-form-state {
+  font-weight: 700;
+}
+
+.nb-form-state.is-open { color: var(--nb-ok-ink); }
+.nb-form-state.is-closed { color: var(--nb-error-ink); }
+
+.nb-gate-title {
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.nb-dialog--wide {
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.nb-ask-body .nb-h3 {
+  margin: 14px 0 4px;
+}
+
+.nb-recipients {
+  margin: 0 0 8px;
+  padding-left: 1.2em;
+}
+
+.nb-recipients li {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.nb-btn[disabled] {
+  background: #D5D3CC;
+  border-color: #D5D3CC;
+  color: #3A3D45;
+  cursor: not-allowed;
+}
