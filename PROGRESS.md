@@ -165,7 +165,7 @@ Design:
 - app.js: `me` after sign-in (+ `you` from items), header link for admins, view switching that keeps the arrangement, callScript carries forbidden/needsForce, server error text has emails removed, step 5 part F "After the email goes out" (markSent). Part E is already the whole email, so the new part is F.
 Stages (commit after each):
 - [x] A. setup-helpers.js + unit tests (9 tests)
-- [ ] B. setup-fake.js + unit tests
+- [x] B. setup-fake.js + unit tests (5 tests)
 - [ ] C. markup, styles, setup.js, app.js wiring, part F
 - [ ] D. e2e: fake endpoint on setup-fake.js; new checks for admin/non-admin, get-started, teams/Form, reminders (preview/cancel/confirm once/needsForce/test/automatic), markSent, forbidden/reauth, arrangement kept; Lighthouse on the setup page; keyboard path
 - [ ] E. app-safety tests for emails (storage, URL, console, errors); README + contract appendix; commit, push
