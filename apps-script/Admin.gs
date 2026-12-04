@@ -153,7 +153,7 @@ function adminSaveSettings_(incoming) {
     } else if (key === 'coordinatorEmail') {
       var list = splitEmails_(v);
       if (list.bad) throw apiError_('The coordinator email doesn\'t look like an email address.', false);
-      v = list.emails.join(', ');
+      v = list.emails.join('; ');
     } else if (key === 'issueSlug') {
       v = String(v || '').trim();
       if (v && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v)) throw apiError_('The web address name can only use lowercase letters, numbers and hyphens.', false);
@@ -209,8 +209,8 @@ function readTeamRows_(ss, settings) {
     var s = subs[name.toLowerCase()] || {};
     out.push({
       name: name,
-      leadNames: cellText_(r[cols[1]]),
-      leadEmails: splitEmails_(r[cols[2]]).emails.join(', '),
+      leadNames: splitNames_(r[cols[1]]).join('; '),
+      leadEmails: splitEmails_(r[cols[2]]).emails.join('; '),
       active: active !== 'no' && active !== 'false',
       submitted: !!s.sinceOpen,
       lastSubmitted: s.last || ''
@@ -256,7 +256,8 @@ function adminSaveTeams_(teams) {
     seen[name.toLowerCase()] = true;
     var list = splitEmails_(t.leadEmails);
     if (list.bad) throw apiError_('A lead email for ' + name + ' doesn\'t look like an email address.', false);
-    return [name, String(t.leadNames || '').trim().slice(0, 200), list.emails.join(', '), t.active === false ? 'No' : 'Yes'];
+    // Several leads are kept in one cell, separated by semicolons ("Ana; Ben").
+    return [name, splitNames_(t.leadNames).join('; ').slice(0, 200), list.emails.join('; '), t.active === false ? 'No' : 'Yes'];
   });
 
   var ss = getSpreadsheet_();
@@ -456,7 +457,7 @@ function addDays_(iso, n) {
 function templateValues_(settings, form, team) {
   return {
     team: team ? team.name : 'your team',
-    leadNames: team && team.leadNames ? team.leadNames : 'there',
+    leadNames: team && splitNames_(team.leadNames).length ? greetingNames_(team.leadNames) : 'there',
     deadline: shortDate_(settings.deadline) || 'the deadline',
     issueTitle: settings.issueTitle || 'the next newsletter',
     formLink: form.url || '(the Form link)'
@@ -678,6 +679,23 @@ function isoDate_(v, tz) {
 function cellText_(v) {
   if (v === null || v === undefined) return '';
   return String(v).replace(/\r\n?/g, '\n').trim();
+}
+
+// "Ana; Ben; Cam" -> ["Ana", "Ben", "Cam"]. Semicolons separate leads (commas and new lines work too).
+function splitNames_(text) {
+  var out = [];
+  String(text == null ? '' : text).split(/[;,\n]/).forEach(function (p) {
+    var n = p.trim();
+    if (n && out.indexOf(n) === -1) out.push(n);
+  });
+  return out;
+}
+
+// For the reminder greeting: "Ana", "Ana and Ben", "Ana, Ben and Cam".
+function greetingNames_(text) {
+  var n = splitNames_(text);
+  if (n.length < 2) return n[0] || '';
+  return n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
 }
 
 function splitEmails_(text) {

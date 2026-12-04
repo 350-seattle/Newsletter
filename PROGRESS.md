@@ -187,3 +187,9 @@ Owner: "remove the who can use it and sample mode. Populate setup and reminders 
 - [x] apps-script/Admin.gs (new): every Setup action against the real Sheet layout from Setup.gs (Teams: Team Name/Lead Name/Lead Email/Active; Lists: Category; Settings rows; linked Form; Reminder Log tab). Any verified 350 account may use it. Api.gs routes to it and passes needsForce; items reply carries you.isAdmin=true. apps-script/Setup.gs added to the repo (the owner's current copy).
 - [x] tests/admin-gs.test.js (12 tests, fake Sheet in the real layout); browser checks 17 and 20 updated. Unit 76/76, browser 20/20.
 - [ ] Owner: add Admin.gs, replace Api.gs, run authorizeAdmin once, deploy a New version (same URL).
+
+### Done: several leads separated by semicolons (2026-12-04)
+Owner: "Some teams have multiple leads. Their names and emails are separated by semicolons."
+- [x] Admin.gs reads Lead Name / Lead Email cells split on semicolons (commas still accepted), writes them back as "a; b", sends each lead their own address in one email, greets "Hi Ana and Ben". Coordinator email saved with "; " too.
+- [x] Setup page: help text and errors say semicolons; saves "Ana; Ben"; preview greeting and recipient list use the same. setup-helpers: splitNames, joinNames, greetingNames.
+- [x] Tests: unit 76/76, browser 20/20. Owner must re-paste Admin.gs and deploy a New version.

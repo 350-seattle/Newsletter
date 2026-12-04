@@ -50,7 +50,7 @@ function realSheet() {
     Teams: [
       ['Team Name', 'Lead Name', 'Lead Email', 'Active', 'Submitted This Issue'],
       ['Climate Justice', 'Ana', 'ana@example.org', 'Yes', '=FORMULA'],
-      ['Civic Action Team', 'Ben, Cam', 'ben@example.org, cam@example.org', 'Yes', '=FORMULA'],
+      ['Civic Action Team', 'Ben; Cam', 'ben@example.org; cam@example.org', 'Yes', '=FORMULA'],
       ['Art Builds', 'Dee', '', 'Yes', '=FORMULA'],
       ['Book Club', 'Fay', 'fay@example.org', 'No', '=FORMULA']
     ],
@@ -153,7 +153,7 @@ test('adminState reads the real Teams, Lists, Settings and Form', () => {
   assert.deepEqual(s.sections, ['Take action', 'Events', 'Team news']);
   assert.deepEqual(s.teams.map((t) => [t.name, t.leadNames, t.leadEmails, t.active, t.submitted, t.lastSubmitted]), [
     ['Climate Justice', 'Ana', 'ana@example.org', true, true, '2026-12-02'],
-    ['Civic Action Team', 'Ben, Cam', 'ben@example.org, cam@example.org', true, false, '2026-11-04'],
+    ['Civic Action Team', 'Ben; Cam', 'ben@example.org; cam@example.org', true, false, '2026-11-04'],
     ['Art Builds', 'Dee', '', true, false, ''],
     ['Book Club', 'Fay', 'fay@example.org', false, false, '']
   ]);
@@ -165,7 +165,7 @@ test('saveTeams writes the Teams tab, keeps other columns, and updates the Form'
   const b = backend();
   const r = b.post('saveTeams', { teams: [
     { name: 'Climate Justice', leadNames: 'Ana', leadEmails: 'ana@example.org', active: true },
-    { name: 'Transportation', leadNames: 'Eli', leadEmails: 'eli@example.org; eve@example.org', active: true },
+    { name: 'Transportation', leadNames: 'Eli, Eve', leadEmails: 'eli@example.org, eve@example.org', active: true },
     { name: 'Book Club', leadNames: 'Fay', leadEmails: '', active: false }
   ] });
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -173,7 +173,7 @@ test('saveTeams writes the Teams tab, keeps other columns, and updates the Form'
   const rows = b.tab('Teams').rows;
   assert.deepEqual(rows.slice(1, 4).map((x) => x.slice(0, 4)), [
     ['Climate Justice', 'Ana', 'ana@example.org', 'Yes'],
-    ['Transportation', 'Eli', 'eli@example.org, eve@example.org', 'Yes'],
+    ['Transportation', 'Eli; Eve', 'eli@example.org; eve@example.org', 'Yes'],
     ['Book Club', 'Fay', '', 'No']
   ]);
   assert.deepEqual(rows[4].slice(0, 4), ['', '', '', ''], 'the old fourth team is cleared');
@@ -218,6 +218,8 @@ test('reminders go only to saved lead emails; a repeat needs force', () => {
   assert.deepEqual(prev.recipients.map((r) => r.team), ['Civic Action Team']);
   assert.deepEqual(prev.skipped.map((s) => s.team + ': ' + s.reason), ['Climate Justice: Already sent an update', 'Art Builds: No lead email']);
   assert.match(prev.body, /Civic Action Team/);
+  assert.match(prev.body, /^Hi Ben and Cam,/, 'several leads are greeted by name');
+  assert.deepEqual(prev.recipients[0].emails, ['ben@example.org', 'cam@example.org'], 'each lead email is separate');
   assert.equal(prev.alreadySent, null);
 
   const r = b.post('sendReminders', { kind: 'final', to: ['attacker@evil.example'] });

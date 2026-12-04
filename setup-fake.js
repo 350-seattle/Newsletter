@@ -79,7 +79,7 @@
     s.settings.adminEmails = adminEmail || 'you@example.org';
     s.teams = [
       { name: 'Climate Justice', leadNames: 'Ana', leadEmails: 'ana@example.org', active: true, submitted: true, lastSubmitted: '2026-12-02' },
-      { name: 'Civic Action Team', leadNames: 'Ben, Cam', leadEmails: 'ben@example.org, cam@example.org', active: true, submitted: false, lastSubmitted: '2026-11-04' },
+      { name: 'Civic Action Team', leadNames: 'Ben; Cam', leadEmails: 'ben@example.org; cam@example.org', active: true, submitted: false, lastSubmitted: '2026-11-04' },
       { name: 'Art Builds', leadNames: 'Dee', leadEmails: '', active: true, submitted: false, lastSubmitted: '' },
       { name: 'Transportation', leadNames: 'Eli', leadEmails: 'eli@example.org', active: true, submitted: false, lastSubmitted: '' },
       { name: 'Book Club', leadNames: 'Fay', leadEmails: 'fay@example.org', active: false, submitted: false, lastSubmitted: '' }

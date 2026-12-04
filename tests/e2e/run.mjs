@@ -1174,7 +1174,7 @@ try {
   notes.formUrl = /^https:\/\/forms\.gle\//.test(formUrl);
   notes.noEditLink = !(await page.evaluate(() => /docs\.google\.com\/forms\/[^"'\s]*\/edit/.test(document.body.innerHTML)));
   // Saving teams now reports the Form update
-  await setValue(page, '#team-0-leadNames', 'Ana, Ben, Cam');
+  await setValue(page, '#team-0-leadNames', 'Ana, Ben; Cam');
   await page.click('#teams-save');
   notes.formUpdated = /Form's team list was updated/.test(await waitStatus(page, 'sec-teams', /Saved/));
   // Close and reopen the Form
@@ -1207,8 +1207,8 @@ try {
     formState: document.getElementById('form-state').textContent
   }));
   notes.persisted = after.title === 'January 2027' && after.slug === 'jan-27-newsletter' && after.team === 'Climate Action' &&
-    after.leads === 'Ana, Ben, Cam' && /Closed/.test(after.formState);
-  notes.noLeak = await noPeopleLeak(page, ['ana@example.org', 'ben@example.org', 'Ana, Ben, Cam', ADMIN_EMAIL, 'other@350seattle.org']);
+    after.leads === 'Ana; Ben; Cam' && /Closed/.test(after.formState);
+  notes.noLeak = await noPeopleLeak(page, ['ana@example.org', 'ben@example.org', 'Ana; Ben; Cam', ADMIN_EMAIL, 'other@350seattle.org']);
   await page.screenshot({ path: path.join(out, 'setup-admin-1280.png'), fullPage: true });
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(16, 'Setup: an admin completes Get started; saves persist', failed.length === 0,
@@ -1232,7 +1232,7 @@ try {
   await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
   await openSetup(page);
   await page.waitForFunction(() => document.getElementById('team-0-name'), { timeout: 10000 });
-  await setValue(page, '#team-1-leadNames', 'Ben, Cam, Dee');
+  await setValue(page, '#team-1-leadNames', 'Ben; Cam; Dee');
   await page.click('#teams-save');
   const warn = await waitStatus(page, 'sec-teams', /Saved|said/);
   const warnClass = await page.$eval('#sec-teams .nb-status', (e) => e.className);
@@ -1281,7 +1281,7 @@ try {
   // Preview then cancel: nothing sent, focus back on the button
   await clickId(page, 'rem-send-first');
   const d1 = await waitDialog(page);
-  notes.preview = d1.confirm === 'Send 4 emails' && !d1.disabled && /Climate Justice/.test(d1.body) && /ben@example\.org, cam@example\.org/.test(d1.body) &&
+  notes.preview = d1.confirm === 'Send 4 emails' && !d1.disabled && /Climate Justice/.test(d1.body) && /ben@example\.org; cam@example\.org/.test(d1.body) &&
     /Art Builds: No lead email/.test(d1.body) && /Emails left today: 1500/.test(d1.body) && /Hi Ana/.test(d1.body);
   // Focus stays inside the dialog
   for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
@@ -1341,7 +1341,7 @@ try {
   // Nothing went to an email service from the browser
   notes.noEmailFromBrowser = !page.requests.some((r) => !r.url.startsWith(FAKE_SCRIPT));
   // Lead emails, lead names and admin emails never reach storage, the URL or the console.
-  notes.noLeak = await noPeopleLeak(page, ['ana@example.org', 'ben@example.org', 'cam@example.org', 'eli@example.org', 'Ben, Cam', ADMIN_EMAIL]);
+  notes.noLeak = await noPeopleLeak(page, ['ana@example.org', 'ben@example.org', 'cam@example.org', 'eli@example.org', 'Ben; Cam', ADMIN_EMAIL]);
   await page.screenshot({ path: path.join(out, 'setup-reminders.png'), fullPage: true });
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(18, 'Setup: reminders are previewed, sent once, resend needs a second yes', failed.length === 0,

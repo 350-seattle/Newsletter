@@ -57,8 +57,8 @@
   }
 
   /*
-   * "ana@x.org, ben@x.org" -> { emails: [...], invalidCount: 0 }.
-   * Separated by commas (semicolons and new lines are accepted too).
+   * "ana@x.org; ben@x.org" -> { emails: [...], invalidCount: 0 }.
+   * Separated by semicolons, as in the Sheet (commas and new lines are accepted too).
    * Duplicates (ignoring capitals) are dropped.
    */
   function parseEmailList(text) {
@@ -144,8 +144,8 @@
       var parsed = parseEmailList(row && row.leadEmails);
       if (parsed.invalidCount) {
         e.leadEmails = parsed.invalidCount === 1
-          ? 'One of these isn\'t a complete email address. Separate several with commas.'
-          : parsed.invalidCount + ' of these aren\'t complete email addresses. Separate several with commas.';
+          ? 'One of these isn\'t a complete email address. Separate several with semicolons.'
+          : parsed.invalidCount + ' of these aren\'t complete email addresses. Separate several with semicolons.';
       } else if (parsed.emails.length > LIMITS.EMAILS_PER_TEAM) {
         e.leadEmails = 'Use at most ' + LIMITS.EMAILS_PER_TEAM + ' email addresses per team.';
       }
@@ -202,7 +202,7 @@
       errors.firstReminderDays = 'The first reminder must go out more days before the deadline than the final one.';
     }
     var coord = parseEmailList(v.coordinatorEmail);
-    if (coord.invalidCount) errors.coordinatorEmail = 'That isn\'t a complete email address. Separate several with commas.';
+    if (coord.invalidCount) errors.coordinatorEmail = 'That isn\'t a complete email address. Separate several with semicolons.';
     else if (!coord.emails.length) errors.coordinatorEmail = 'Add the email address that gets the summary after reminders go out.';
     var subject = str(v.reminderSubject).trim();
     if (!subject) errors.reminderSubject = 'Write a subject line.';
@@ -216,9 +216,34 @@
 
   function validateAdmins(text) {
     var parsed = parseEmailList(text);
-    if (parsed.invalidCount) return 'One of these isn\'t a complete email address. Separate several with commas.';
+    if (parsed.invalidCount) return 'One of these isn\'t a complete email address. Separate several with semicolons.';
     if (!parsed.emails.length) return 'Add at least one admin, or nobody will be able to use this page.';
     return '';
+  }
+
+  /*
+   * "Ana; Ben; Cam" (the Sheet's Lead Name cell) -> ["Ana", "Ben", "Cam"].
+   * Semicolons separate names (commas and new lines are accepted too).
+   */
+  function splitNames(text) {
+    var out = [];
+    str(text).split(/[;,\n]/).forEach(function (part) {
+      var n = part.trim();
+      if (n && out.indexOf(n) === -1) out.push(n);
+    });
+    return out;
+  }
+
+  // For the Sheet: "Ana; Ben; Cam".
+  function joinNames(text) {
+    return splitNames(text).join('; ');
+  }
+
+  // For a greeting: "Ana", "Ana and Ben", "Ana, Ben and Cam".
+  function greetingNames(text) {
+    var n = splitNames(text);
+    if (n.length < 2) return n[0] || '';
+    return n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
   }
 
   /*
@@ -238,6 +263,9 @@
     slugFromTitle: slugFromTitle,
     isEmail: isEmail,
     parseEmailList: parseEmailList,
+    splitNames: splitNames,
+    joinNames: joinNames,
+    greetingNames: greetingNames,
     realDate: realDate,
     todayIso: todayIso,
     prettyDate: prettyDate,

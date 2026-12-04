@@ -406,7 +406,7 @@
     function renderTeams(focusId) {
       var c = clear(content('sec-teams'));
       c.appendChild(el('p', { className: 'nb-help', id: 'teams-help',
-        text: 'One row per team. Several lead names or lead emails go in one box, separated by commas (up to 5 emails). Lead emails are only used for reminders and are never published. To pause a team without deleting it, untick Active.' }));
+        text: 'One row per team. A team with several leads lists them in one box, separated by semicolons, the same as in the Sheet (for example "Ana; Ben" and "ana@example.org; ben@example.org", up to 5 emails). Lead emails are only used for reminders and are never published. To pause a team without deleting it, untick Active.' }));
       var table = el('table', { className: 'nb-table nb-teams-table' }, [
         el('caption', { className: 'nb-sr', text: 'Teams' }),
         el('thead', {}, [el('tr', {}, [
@@ -493,8 +493,8 @@
         return;
       }
       var payload = teamsDraft.map(function (t) {
-        return { name: String(t.name || '').trim(), leadNames: String(t.leadNames || '').trim(),
-          leadEmails: H.parseEmailList(t.leadEmails).emails.join(', '), active: t.active !== false };
+        return { name: String(t.name || '').trim(), leadNames: H.joinNames(t.leadNames),
+          leadEmails: H.parseEmailList(t.leadEmails).emails.join('; '), active: t.active !== false };
       });
       run(btn, 'sec-teams', 'Saving the teams…', 'saveTeams', { teams: payload }).then(function (r) {
         if (!r.reply) return;
@@ -587,7 +587,7 @@
           value: s.finalReminderDays, help: 'Goes only to teams that haven\'t sent an update yet.', onInput: mark })
       ]));
       c.appendChild(field({ id: 'rem-coordinator', label: 'Who gets the summary', spellcheck: false, value: s.coordinatorEmail,
-        help: 'After each round of reminders, this address gets a short summary of who was reminded. Separate several with commas.', onInput: mark }));
+        help: 'After each round of reminders, this address gets a short summary of who was reminded. Separate several with semicolons.', onInput: mark }));
       c.appendChild(field({ id: 'rem-subject', label: 'Subject', value: s.reminderSubject, maxlength: 200, onInput: mark }));
       c.appendChild(field({ id: 'rem-body', label: 'Message', textarea: true, big: true, rows: 7, value: s.reminderBody, onInput: mark,
         help: 'You can use {team}, {leadNames}, {deadline}, {issueTitle} and {formLink}. Each team gets its own details filled in. Include {formLink} so teams can find the Form.' }));
@@ -606,7 +606,7 @@
       var s = data.settings || {};
       var values = {
         team: team ? team.name : 'Your team',
-        leadNames: team && team.leadNames ? team.leadNames : 'there',
+        leadNames: team && H.greetingNames(team.leadNames) ? H.greetingNames(team.leadNames) : 'there',
         deadline: s.deadline ? H.prettyDate(s.deadline) : '(the deadline)',
         issueTitle: s.issueTitle || '(the issue title)',
         formLink: data.form && data.form.url ? data.form.url : '(the Form link)'
@@ -638,7 +638,7 @@
       }
       var settings = {
         firstReminderDays: parseInt(v.firstReminderDays, 10), finalReminderDays: parseInt(v.finalReminderDays, 10),
-        coordinatorEmail: H.parseEmailList(v.coordinatorEmail).emails.join(', '),
+        coordinatorEmail: H.parseEmailList(v.coordinatorEmail).emails.join('; '),
         reminderSubject: v.reminderSubject.trim(), reminderBody: v.reminderBody.trim()
       };
       run(btn, 'sec-reminders', 'Saving…', 'saveSettings', { settings: settings }).then(function (r) {
@@ -780,7 +780,7 @@
       body.push(el('h3', { className: 'nb-h3', text: 'Who gets it (' + count + ' email' + (count === 1 ? '' : 's') + ', ' + recipients.length + ' team' + (recipients.length === 1 ? '' : 's') + ')' }));
       if (recipients.length) {
         body.push(el('ul', { className: 'nb-recipients' }, recipients.map(function (r) {
-          return el('li', {}, [el('strong', { text: r.team }), el('span', { text: ': ' + (r.emails || []).join(', ') })]);
+          return el('li', {}, [el('strong', { text: r.team }), el('span', { text: ': ' + (r.emails || []).join('; ') })]);
         })));
       } else {
         body.push(el('p', { text: 'Nobody: no team needs this reminder right now.' }));
