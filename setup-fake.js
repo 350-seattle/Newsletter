@@ -85,6 +85,11 @@
       { name: 'Book Club', leadNames: 'Fay', leadEmails: 'fay@example.org', active: false, submitted: false, lastSubmitted: '' }
     ];
     s.sections = ['Take action', 'Events', 'Team news', 'Get involved'];
+    s.issues = [
+      { title: 'November 2026', url: 'https://example.org/2026/11/06/nov-26-newsletter/', date: '2026-11-06', status: 'publish', slug: 'nov-26-newsletter', sample: false },
+      { title: 'October 2026', url: 'https://example.org/2026/10/02/oct-26-newsletter/', date: '2026-10-02', status: 'publish', slug: 'oct-26-newsletter', sample: false },
+      { title: 'Sample (not public): December 2026', url: 'https://example.org/?p=12', date: '2026-12-02', status: 'draft', slug: 'sample-dec-26-newsletter', sample: true }
+    ];
     s.reminders.log = [
       { when: '2026-11-06 9:00 AM', kind: 'first', team: 'Civic Action Team', result: 'sent', by: 'automatic' }
     ];
@@ -166,6 +171,14 @@
       switch (action) {
         case 'adminState':
           return adminState();
+
+        case 'home':
+          return {
+            ok: true,
+            current: { title: st.settings.issueTitle, slug: st.settings.issueSlug, deadline: st.settings.deadline, issueOpens: st.settings.issueOpens },
+            issues: copy(st.issues || []),
+            reminders: { automatic: st.reminders.automatic, nextRun: st.reminders.nextRun, log: st.reminders.log.slice().reverse() }
+          };
 
         case 'buildTabs': {
           var created = st.sheet.tabsBuilt ? [] : TABS.slice();

@@ -92,7 +92,12 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     setAcceptingResponses(v) { this.accepting = v; },
     getItems: () => Object.keys(lists).map((t) => ({ getTitle: () => t, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); } }) }))
   };
-  const props = { CLIENT_ID, SHEET_ID: 'sheet-id' };
+  const props = { CLIENT_ID, SHEET_ID: 'sheet-id', WP_URL: 'https://350seattle.org', WP_USER: 'newsletter', WP_APP_PASSWORD: 'xxxx' };
+  const wpCalls = [];
+  const wp = { down: false, posts: [
+    { id: 9, link: 'https://350seattle.org/2026/11/06/nov-26-newsletter/', status: 'publish', slug: 'nov-26-newsletter', date: '2026-11-06T10:00:00', title: { raw: 'November 2026', rendered: 'November 2026' } },
+    { id: 12, link: 'https://350seattle.org/?p=12', status: 'draft', slug: 'sample-dec-26-newsletter', date: '2026-12-02T10:00:00', title: { raw: 'Sample (not public): December 2026' } }
+  ] };
   const mail = [];
   const triggers = [];
   const pad = (n) => String(n).padStart(2, '0');
@@ -120,15 +125,23 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ text: s }) }) },
     UrlFetchApp: {
-      fetch: () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({
-        aud: CLIENT_ID, iss: 'https://accounts.google.com', exp: String(Math.floor(Date.now() / 1000) + 3600),
-        email, email_verified: 'true', hd: '350seattle.org' }) })
+      fetch: (url) => {
+        if (url.includes('/wp-json/wp/v2/posts')) {
+          wpCalls.push(url);
+          if (wp.down) return { getResponseCode: () => 500, getContentText: () => '{}' };
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify(wp.posts) };
+        }
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({
+          aud: CLIENT_ID, iss: 'https://accounts.google.com', exp: String(Math.floor(Date.now() / 1000) + 3600),
+          email, email_verified: 'true', hd: '350seattle.org' }) };
+      }
     }
   };
+  sandbox.Utilities.base64Encode = (s) => Buffer.from(s).toString('base64');
   vm.createContext(sandbox);
-  for (const f of ['Api.gs', 'Setup.gs', 'Admin.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f });
+  for (const f of ['Api.gs', 'Setup.gs', 'Admin.gs', 'Wordpress.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f });
   const post = (action, body) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(Object.assign({ idToken: 't', action }, body || {})) } }).text);
-  return { post, ss, lists, form, mail, props, triggers, tab: (n) => ss.getSheetByName(n), sandbox };
+  return { post, ss, lists, form, mail, props, triggers, wp, wpCalls, tab: (n) => ss.getSheetByName(n), sandbox };
 }
 
 test('anyone signed in with a 350 account counts as an admin', () => {
@@ -273,4 +286,31 @@ test('the items reply says the person can use Setup', () => {
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.you.isAdmin, true);
   assert.deepEqual(r.items.map((i) => i.headline), ['Rally Friday']);
+});
+
+test('home lists past issues from the website and every reminder sent', () => {
+  const b = backend();
+  b.post('saveSettings', { settings: { issueOpens: '2026-12-01' } });
+  b.post('sendReminders', { kind: 'first' });
+  b.post('sendReminders', { kind: 'final' });
+  const h = b.post('home');
+  assert.equal(h.ok, true, JSON.stringify(h));
+  assert.deepEqual(h.current, { title: 'December 2026', slug: 'dec-26-newsletter', deadline: '2026-12-11', issueOpens: '2026-12-01' });
+  assert.deepEqual(h.issues.map((i) => [i.title, i.status, i.date, i.sample]), [
+    ['November 2026', 'publish', '2026-11-06', false],
+    ['Sample (not public): December 2026', 'draft', '2026-12-02', true]
+  ]);
+  assert.match(b.wpCalls[0], /categories=16&status=publish,draft/);
+  assert.equal(h.reminders.log.length, 3, 'two first reminders and one final');
+  assert.equal(h.reminders.log[0].kind, 'final', 'newest first');
+  assert.ok(!JSON.stringify(h).includes('@'), 'no email addresses on the home page');
+});
+
+test('home still loads when the website is down', () => {
+  const b = backend();
+  b.wp.down = true;
+  const h = b.post('home');
+  assert.equal(h.ok, true);
+  assert.deepEqual(h.issues, []);
+  assert.match(h.issuesError, /website had a problem/);
 });

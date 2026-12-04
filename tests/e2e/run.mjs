@@ -498,7 +498,7 @@ try {
     const page = await newPage({ width, height: 900 });
     await page.goto(ORIGIN + '/index.html?demo=1', { waitUntil: 'networkidle0' });
     await waitStep(page, 3);
-    for (const step of [3, 4, 5, 1, 2]) {
+    for (const step of [3, 4, 5, 2]) {
       await page.click(`.nb-step[data-step="${step}"]`);
       await waitStep(page, step);
       await sleep(150);
@@ -515,6 +515,14 @@ try {
     const want = width === 375 ? 1 : 3;
     if (cols !== want) { ok = false; notes.push(`${width}px: ${cols} board columns (expected ${want})`); }
     else notes.push(`${width}px: ${cols} col`);
+    // the sign-in page ("Back to home" while signed out)
+    await page.click('.nb-step[data-step="2"]');
+    await waitStep(page, 2);
+    await page.click('#back-home-btn');
+    await waitStep(page, 1);
+    const s1 = await noHorizontalScroll(page);
+    if (!s1.ok) { ok = false; notes.push(`${width}px sign-in page: scrollWidth ${s1.scrollWidth}`); }
+    await page.screenshot({ path: path.join(out, `signin-${width}.png`), fullPage: true });
     // the published board on its own page
     const board = await newPage({ width, height: 900 });
     await board.goto(ORIGIN + '/__e2e/board-page.html', { waitUntil: 'networkidle0' });
@@ -534,14 +542,8 @@ try {
   const dl = path.join(out, 'downloads-keyboard');
   const page = await newPage({ downloads: dl, notSetUp: true });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
-  // Step 1 → step 2 (the Sheet) → back to step 1, by keyboard
-  await tabTo(page, (f) => f.id === 'to-sheet-btn', 'next to the Sheet');
-  await page.keyboard.press('Enter');
-  await waitStep(page, 2);
-  const sheetStepFocus = await focusInfo(page);
-  await tabTo(page, (f) => f.text === 'Back', 'back to sign in');
-  await page.keyboard.press('Enter');
-  await waitStep(page, 1);
+  // The sign-in page: no steps bar; the sample data link by keyboard
+  const signInPageOk = await page.evaluate(() => document.querySelector('.nb-steps-nav').hidden && !document.getElementById('step-1').hidden);
   await tabTo(page, (f) => f.id === 'demo-link', 'sample data link');
   await page.keyboard.press('Enter');
   await waitStep(page, 3);
@@ -580,7 +582,7 @@ try {
   await tabTo(page, (f) => f.id === 'html-btn', 'html button');
   await page.keyboard.press('Enter');
   const html = await waitForFile(dl, /\.html$/);
-  const done = sheetStepFocus.id === 'step-2-title' && arranged && tileOpen && dialogFocus.id === 'confirm-yes' && png && html && afterMove.id && afterMove.id.includes('-3');
+  const done = signInPageOk && arranged && tileOpen && dialogFocus.id === 'confirm-yes' && png && html && afterMove.id && afterMove.id.includes('-3');
   record(5, 'Keyboard only: all five steps, focus always visible', done && focusProblems.length === 0,
     (done ? 'completed sign-in page → Sheet → sample load → arrange → check → publish/png/email/html with Tab/Enter/Space' : `incomplete (arranged ${arranged}, tileOpen ${tileOpen}, dialog ${dialogFocus.id}, png ${!!png}, html ${!!html}, focus after move ${afterMove.id})`) +
     (focusProblems.length ? '; focus not visible on: ' + focusProblems.slice(0, 6).join(' | ') : '; focus ring visible on every stop'));
@@ -639,9 +641,11 @@ try {
   await page.click('#signin-btn');
   await page.waitForFunction(() => !document.getElementById('signin-status').hidden, { timeout: 15000 });
   const signedInText = await page.$eval('#signin-status', (e) => e.textContent);
+  await page.waitForFunction(() => !document.getElementById('home-page').hidden, { timeout: 10000 });
   const focusAfterSignIn = await page.evaluate(() => document.activeElement && document.activeElement.id);
   // Step 2: the Sheet (extra check 11: the frame shows the private Sheet link), then load
-  await page.click('#to-sheet-btn');
+  await page.waitForFunction(() => document.getElementById('home-new-issue'), { timeout: 10000 });
+  await page.click('#home-new-issue');
   await waitStep(page, 2);
   const sheet = await page.evaluate(() => {
     const f = document.getElementById('sheet-frame');
@@ -863,7 +867,7 @@ try {
     `; email handling: ${emailWarnings.length} warnings shown, address leaked: ${emailLeak}`);
 
   const sheetOk = !!sheet && sheet.src === `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit?rm=minimal#gid=7` &&
-    sheet.title === 'The newsletter Google Sheet' && !sheet.placeholder && focusAfterSignIn === 'to-sheet-btn';
+    sheet.title === 'The newsletter Google Sheet' && !sheet.placeholder && focusAfterSignIn === 'home-title';
   sheetResult.withUrl = sheetOk ? 'frame shows the private Sheet link' : 'frame wrong: ' + JSON.stringify(sheet);
   sheetResult.ok = sheetResult.ok && sheetOk;
   await page.browserContext().close();
@@ -879,15 +883,15 @@ try {
   // Before setup: no Sheet address, no Google client ID.
   const page = await newPage({ width: 1280, notSetUp: true });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
-  await page.click('#to-sheet-btn');
-  await waitStep(page, 2);
+  await openSheetStep(page);
   const placeholder = await page.evaluate(() => {
     const p = document.getElementById('sheet-placeholder');
     return !!p && p.offsetHeight > 0 && /appear here/.test(p.textContent) && !document.getElementById('sheet-frame');
   });
   notes.push('placeholder shown on step 2: ' + placeholder);
   if (!placeholder) sheetResult.ok = false;
-  await page.click('.nb-step[data-step="1"]');
+  // "Back to home" while signed out shows the sign-in page.
+  await page.click('#back-home-btn');
   await waitStep(page, 1);
   await page.click('#signin-btn');
   await page.waitForFunction(() => /isn't set up yet/.test(document.getElementById('messages').textContent), { timeout: 5000 });
@@ -906,8 +910,7 @@ try {
   // With a Sheet address set, the Sheet stays locked until sign-in.
   const p1 = await newPage({ mock: () => ({ body: JSON.stringify({ ok: false, error: 'not used' }) }) });
   await p1.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
-  await p1.click('#to-sheet-btn');
-  await waitStep(p1, 2);
+  await openSheetStep(p1);
   await sleep(300);
   const sheetState = () => p1.evaluate(() => ({
     locked: !!document.getElementById('sheet-locked') && document.getElementById('sheet-locked').offsetHeight > 0,
@@ -942,11 +945,12 @@ try {
   notes.push(`wheel over the Sheet leaves the page still: ${scrolledOverSheet === 0} (moved ${scrolledOverSheet}px), wheel elsewhere scrolls the page: ${scrolledElsewhere > 0}, no layout shift: ${lockedNoShift === unlockedWidth}`);
   if (!wheelOk) sheetResult.ok = false;
   await p1.evaluate(() => window.scrollTo(0, 0));
-  await p1.click('.nb-step[data-step="1"]');
+  // Signed in, "Back to home" opens the home page; sign out there.
+  await p1.click('#back-home-btn');
+  await p1.waitForFunction(() => !document.getElementById('home-page').hidden, { timeout: 10000 });
+  await p1.click('#home-signout');
   await waitStep(p1, 1);
-  await p1.click('#signout-btn');
-  await p1.click('.nb-step[data-step="2"]');
-  await waitStep(p1, 2);
+  await openSheetStep(p1);
   const afterSignOut = await sheetState();
   const lockOk = signedOut.locked && !signedOut.frame && !signedOut.sheetInPage && noRequestBefore &&
     !signedInState.locked && /rm=minimal/.test(signedInState.src || '') && focusAfter === 'step-2-title' &&
@@ -1036,6 +1040,13 @@ const countOf = (page, action, pred) => page.requests.filter((r) => {
   const b = JSON.parse(r.body || '{}');
   return b.action === action && (!pred || pred(b));
 }).length;
+
+// The Sheet step without going through the home page (its panel asks for a
+// sign-in itself). People reach it from the home page's "Create a new issue".
+async function openSheetStep(page) {
+  await page.evaluate(() => document.querySelector('.nb-step[data-step="2"]').click());
+  await waitStep(page, 2);
+}
 
 async function signInHere(page) {
   await page.click('#signin-btn');
@@ -1359,7 +1370,8 @@ try {
   const page = await newPage({ mock: setupMock(fake) });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
   await signInHere(page);
-  await page.click('#to-sheet-btn');
+  await page.waitForFunction(() => document.getElementById('home-new-issue'), { timeout: 10000 });
+  await page.click('#home-new-issue');
   await waitStep(page, 2);
   await page.click('#load-btn');
   await waitStep(page, 3);
@@ -1460,6 +1472,105 @@ try {
   await page.browserContext().close();
 } catch (e) {
   record(20, 'Setup: no sample mode; real values; keyboard; Lighthouse 100', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 21
+// Sign-in page → home page: past issues, every reminder, create a new issue,
+// send a reminder. Keyboard only; Lighthouse 100; phone width.
+try {
+  const notes = {};
+  const state = SetupFake.sampleState(ADMIN_EMAIL);
+  state.reminders.log.push({ when: '2026-12-06 9:00 AM', kind: 'final', team: 'Art Builds', result: 'failed', by: 'you' });
+  const fake = SetupFake.create({ state });
+  const page = await newPage({ width: 1280, mock: setupMock(fake) });
+  // Opening the home address signed out shows the sign-in page, with no steps bar.
+  await page.goto(ORIGIN + '/index.html#home', { waitUntil: 'networkidle0' });
+  notes.signInFirst = await page.evaluate(() => !document.getElementById('step-1').hidden && document.getElementById('home-page').hidden &&
+    document.querySelector('.nb-steps-nav').hidden && document.getElementById('home-link').hidden);
+  notes.noHomeCallSignedOut = countOf(page, 'home') === 0;
+  // Sign in by keyboard
+  await tabTo(page, (f) => f.id === 'signin-btn', 'sign in button');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.getElementById('home-page').hidden && document.querySelector('[aria-label="Past issues table"]'), { timeout: 15000 });
+  notes.focusTitle = await page.evaluate(() => document.activeElement.id === 'home-title');
+  const home = await page.evaluate(() => ({
+    issues: [...document.querySelectorAll('[aria-label="Past issues table"] tbody tr')].map((r) => r.textContent),
+    links: [...document.querySelectorAll('[aria-label="Past issues table"] a')].map((a) => [a.href, a.target, a.rel]),
+    reminders: [...document.querySelectorAll('[aria-label="Reminders sent table"] tbody tr')].map((r) => r.textContent),
+    current: document.querySelector('#home-issues .nb-home-current').textContent,
+    text: document.getElementById('home-page').textContent
+  }));
+  notes.issues = home.issues.length === 3 && /November 2026.*Nov 6, 2026.*Live/.test(home.issues[0]) && /Sample draft/.test(home.issues[2]);
+  notes.linksNewTab = home.links.every(([href, target, rel]) => /^https:/.test(href) && target === '_blank' && /noopener/.test(rel));
+  notes.reminders = home.reminders.length === 2 && /Final.*Art Builds.*Failed/.test(home.reminders[0]) && /First.*Civic Action Team.*Sent.*Automatic/.test(home.reminders[1]);
+  notes.current = /December 2026, due Dec 11, 2026/.test(home.current);
+  notes.noEmails = !/@/.test(home.text);
+  notes.headerLinks = await page.evaluate(() => document.getElementById('home-link').hidden && !document.getElementById('setup-link').hidden);
+  // Keyboard: every control reachable with a visible focus ring
+  const seen = new Set();
+  const invisible = [];
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    const f = await focusInfo(page);
+    if (f.tag === 'BODY') continue;
+    if (!f.visibleRing || !f.onScreen) invisible.push(f.tag + '#' + f.id);
+    if (f.id) seen.add(f.id);
+    if (f.id === 'home-signout') break;
+  }
+  notes.keyboard = ['home-new-issue', 'home-send-reminder', 'home-setup', 'home-signout'].every((id) => seen.has(id)) && invisible.length === 0;
+  // Lighthouse
+  const snap = await snapshot(page, { config: { extends: 'lighthouse:default', settings: { onlyCategories: ['accessibility'] } }, flags: { onlyCategories: ['accessibility'], output: 'json', logLevel: 'error' } });
+  const score = Math.round(snap.lhr.categories.accessibility.score * 100);
+  const fails = Object.values(snap.lhr.audits).filter((a) => a.score === 0 && a.scoreDisplayMode === 'binary').map((a) => a.id);
+  notes.lighthouse = score === 100;
+  fs.writeFileSync(path.join(out, 'lighthouse-home.json'), JSON.stringify(snap.lhr, null, 1));
+  // Phone width
+  await page.setViewport({ width: 375, height: 800 });
+  await sleep(300);
+  notes.phone = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  await page.screenshot({ path: path.join(out, 'home-375.png'), fullPage: true });
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.screenshot({ path: path.join(out, 'home-1280.png'), fullPage: true });
+  // Send a reminder → Setup, at the Reminders section
+  await page.click('#home-send-reminder');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'sec-reminders-title', { timeout: 10000 });
+  notes.sendReminder = true;
+  // Home again from the header, then Create a new issue → Review in the Sheet (shown as step 1 of 4)
+  await page.click('#home-link');
+  await page.waitForFunction(() => !document.getElementById('home-page').hidden && document.getElementById('home-new-issue'), { timeout: 10000 });
+  await page.click('#home-new-issue');
+  await waitStep(page, 2);
+  notes.newIssue = await page.evaluate(() => !document.querySelector('.nb-steps-nav').hidden &&
+    document.querySelectorAll('.nb-step').length === 4 &&
+    document.querySelector('.nb-step[aria-current="step"] .nb-step-num').textContent === '1');
+  // Load blurbs, go home: "Continue" is offered; a new issue asks first
+  await page.click('#load-btn');
+  await waitStep(page, 3);
+  await page.click('#home-link');
+  await page.waitForFunction(() => document.getElementById('home-continue'), { timeout: 10000 });
+  await page.click('#home-new-issue');
+  const d = await waitDialog(page);
+  notes.newAsks = /Create a new issue\?/.test(d.title);
+  await page.click('#ask-cancel');
+  await closedDialog(page);
+  await page.click('#home-continue');
+  await waitStep(page, 3);
+  notes.continueKeeps = await page.evaluate(() => document.querySelectorAll('#arrange-list .nb-item-headline').length > 0);
+  // Sign out from home → the sign-in page
+  await page.click('#home-link');
+  await page.waitForFunction(() => !document.getElementById('home-page').hidden, { timeout: 10000 });
+  await page.click('#home-signout');
+  await waitStep(page, 1);
+  notes.signOut = await page.evaluate(() => document.getElementById('home-page').hidden && !document.getElementById('signin-btn').hidden);
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(21, 'Sign-in page → home: past issues, reminders, create, send', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + ' :: ' + JSON.stringify(home).slice(0, 500) + '; ' : '') +
+    `${home.issues.length} issues, ${home.reminders.length} reminders, no emails shown; keyboard reached ${seen.size} controls` +
+    (invisible.length ? ', focus not visible on ' + invisible.join(',') : '') + `; Lighthouse ${score}` + (fails.length ? ' (failing: ' + fails.join(', ') + ')' : '') +
+    '; screenshots home-1280.png, home-375.png');
+  await page.browserContext().close();
+} catch (e) {
+  record(21, 'Sign-in page → home: past issues, reminders, create, send', false, String(e && e.stack || e));
 }
 
 await browser.close();

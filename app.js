@@ -28,6 +28,7 @@
   var you = null;          // { email, isAdmin } from the Apps Script, memory only
   var mePromise = null;
   var setupPage = null;
+  var homePage = null;
   var currentView = 'steps';
   var ignoreHash = false;
   var pendingSignIn = null;
@@ -474,8 +475,10 @@
     you = null;
     mePromise = null;
     if (setupPage) setupPage.reset();
+    if (homePage) homePage.reset();
     updateAdminUi();
     if (currentView === 'setup') setupPage.enter();
+    if (currentView === 'home') { showSignInPage(); }
     updateSignInUi();
     announce('Signed out.');
     $('#signin-btn').focus();
@@ -489,8 +492,8 @@
     }
     signIn().then(function () {
       announce('Signed in.');
-      var next = $('#to-sheet-btn');
-      (next && !$('#step-1').hidden ? next : $('#load-btn')).focus();
+      if (currentView === 'steps' && state.step === 1) { goHome(); return; }
+      $('#load-btn').focus();
     }).catch(function (err) {
       showMessage('error', asUserError(err));
     });
@@ -525,6 +528,7 @@
         ? 'Finish signing in in the Google window that opened.'
         : 'Use your @' + (domain || '350') + ' Google account. Nothing about your account is saved.';
     }
+    $('#to-home-btn').hidden = !signedIn();
     var note = $('#publish-signin-note');
     if (note) note.hidden = signedIn() || (state.demo && !samplePublishesForReal());
     renderSheetPanel();
@@ -846,7 +850,7 @@
     summary.textContent = '';
     if (check.errors.length) {
       summary.appendChild(el('p', { className: 'nb-msg nb-msg--error' }, [
-        el('span', { text: check.errors.length + ' problem' + (check.errors.length > 1 ? 's' : '') + ' must be fixed before publishing. Fix them in the Google Sheet and load again, or leave those items out in step 3.' })
+        el('span', { text: check.errors.length + ' problem' + (check.errors.length > 1 ? 's' : '') + ' must be fixed before publishing. Fix them in the Google Sheet and load again, or leave those items out in step 2.' })
       ]));
     } else {
       summary.appendChild(el('p', { className: 'nb-msg nb-msg--success' }, [
@@ -905,7 +909,7 @@
 
     if (check.errors.length) {
       publishBtn.setAttribute('aria-disabled', 'true');
-      note.textContent = 'Publishing is turned off until the problems in step 4 are fixed. You can still download the HTML to look at it.';
+      note.textContent = 'Publishing is turned off until the problems in step 3 are fixed. You can still download the HTML to look at it.';
     } else if (state.demo && samplePublishesForReal()) {
       publishBtn.removeAttribute('aria-disabled');
       note.textContent = 'Sample mode: this saves the sample board on the website as a private draft called "' + sampleTitle() + '". It isn\'t public: only people signed in to WordPress can see it.';
@@ -948,7 +952,7 @@
   function askToPublish() {
     var btn = $('#publish-btn');
     if (btn.getAttribute('aria-disabled') === 'true') {
-      if (!btn.dataset.busy) showMessage('error', 'Publishing is turned off until the problems in step 4 are fixed.');
+      if (!btn.dataset.busy) showMessage('error', 'Publishing is turned off until the problems in step 3 are fixed.');
       return;
     }
     if ((!state.demo || samplePublishesForReal()) && !signedIn()) {
@@ -1187,7 +1191,7 @@
           (external ? ' If any photo shows as a plain blue box, that website doesn\'t allow its pictures to be copied; the published board still shows it.' : '');
       });
     }).catch(function () {
-      status.textContent = 'The image couldn\'t be made. Try again, or take a screenshot of the preview in step 4 instead.';
+      status.textContent = 'The image couldn\'t be made. Try again, or take a screenshot of the preview in step 3 instead.';
     }).then(function () {
       stage.textContent = '';
       stage.removeAttribute('inert');
@@ -1385,8 +1389,9 @@
     if (n === 4) renderCheck();
     if (n === 5) renderShare();
     renderSteps();
-    if (currentView === 'setup') {
-      // Loading in the background while Setup is showing: keep Setup.
+    $('.nb-steps-nav').hidden = currentView !== 'steps' || n === 1;
+    if (currentView !== 'steps') {
+      // Loading in the background while Setup or Home is showing: keep it.
       $all('.nb-step-panel').forEach(function (p) { p.hidden = true; });
       return;
     }
@@ -1437,7 +1442,7 @@
         ])
       ]));
       link.href = '#step-2';
-      link.textContent = 'Google Sheet (step 2)';
+      link.textContent = 'Google Sheet (step 1)';
       link.removeAttribute('target');
       link.removeAttribute('rel');
     } else if (mode === 'frame') {
@@ -1470,7 +1475,7 @@
         ])
       ]));
       link.href = '#step-2';
-      link.textContent = 'Google Sheet (step 2)';
+      link.textContent = 'Google Sheet (step 1)';
       link.removeAttribute('target');
       link.removeAttribute('rel');
     }
@@ -1561,7 +1566,9 @@
       if (host.shadowRoot) host.shadowRoot.innerHTML = '';
     });
     clearMessages();
-    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+    if (window.location.search || window.location.hash) window.history.replaceState(null, '', window.location.pathname);
+    if (homePage) homePage.reset();
+    if (currentView !== 'steps') showStepsView(false);
     goTo(1);
   }
 
@@ -1615,6 +1622,7 @@
     var admin = signedIn();
     $('#setup-link').hidden = !admin || currentView === 'setup';
     $('#steps-link').hidden = currentView !== 'setup';
+    $('#home-link').hidden = !admin || currentView === 'home';
   }
 
   // Setup and reminder actions: always the real Apps Script.
@@ -1657,39 +1665,111 @@
     p.resolve($('#ask-dialog').returnValue === 'yes');
   }
 
+  // #home: the home page; #setup (or #setup-reminders): Setup; anything
+  // else: the builder steps, where "step 1" is the sign-in page.
   function routeFromHash() {
-    return window.location.hash === '#setup' ? 'setup' : 'steps';
+    var h = window.location.hash;
+    if (h === '#home') return 'home';
+    return h === '#setup' || h === '#setup-reminders' ? 'setup' : 'steps';
+  }
+
+  function hideViews() {
+    $('.nb-steps-nav').hidden = true;
+    $all('.nb-step-panel').forEach(function (p) { p.hidden = true; });
+    $('#setup-page').hidden = true;
+    $('#home-page').hidden = true;
   }
 
   function showSetupView() {
     currentView = 'setup';
-    $('.nb-steps-nav').hidden = true;
-    $all('.nb-step-panel').forEach(function (p) { p.hidden = true; });
+    hideViews();
     $('#setup-page').hidden = false;
     updateAdminUi();
-    setupPage.enter();
+    setupPage.enter(window.location.hash === '#setup-reminders' ? 'sec-reminders' : '');
     $('#setup-title').focus();
     window.scrollTo(0, 0);
   }
 
+  // The home page needs a sign-in; without one, the sign-in page shows
+  // instead, and signing in there comes back here.
+  function showHomeView() {
+    if (!signedIn()) { showSignInPage(); return; }
+    currentView = 'home';
+    hideViews();
+    $('#home-page').hidden = false;
+    updateAdminUi();
+    homePage.enter();
+    $('#home-title').focus();
+    window.scrollTo(0, 0);
+  }
+
+  function showSignInPage() {
+    currentView = 'steps';
+    hideViews();
+    updateAdminUi();
+    goTo(1);
+  }
+
+  function goHome() {
+    if (window.location.hash === '#home') showHomeView();
+    else window.location.hash = '#home';
+  }
+
   function showStepsView(focus) {
     currentView = 'steps';
-    $('#setup-page').hidden = true;
-    $('.nb-steps-nav').hidden = false;
+    hideViews();
     updateAdminUi();
     goTo(state.step, { focus: focus !== false });
   }
 
   function applyRoute(focus) {
-    if (routeFromHash() === 'setup') showSetupView();
+    var view = routeFromHash();
+    if (view === 'setup') showSetupView();
+    else if (view === 'home') showHomeView();
     else showStepsView(focus);
+  }
+
+  // Home page buttons.
+  function issueInProgress() {
+    if (!hasData()) return '';
+    return state.demo ? 'the sample issue' : ((state.issue && state.issue.title) || 'this issue');
+  }
+
+  function continueIssue() {
+    if (state.step < 2) { state.step = 2; save(); }
+    if (window.location.hash === '#steps') showStepsView();
+    else window.location.hash = '#steps';
+  }
+
+  function newIssue() {
+    var btn = $('#home-new-issue');
+    var go = hasData() ? openConfirm({
+      title: 'Create a new issue?',
+      body: [el('p', { text: 'This clears ' + issueInProgress() + ' from this tab. Anything already published stays on the website, and the blurbs stay in the Sheet.' })],
+      confirmText: 'Create a new issue',
+      returnFocus: btn
+    }) : Promise.resolve(true);
+    go.then(function (ok) {
+      if (!ok) return;
+      try { sessionStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+      state = emptyState();
+      state.step = 2;
+      $('#week-summary').value = '';
+      ['#preview-arrange', '#preview-final'].forEach(function (s) {
+        var host = $(s);
+        if (host.shadowRoot) host.shadowRoot.innerHTML = '';
+      });
+      clearMessages();
+      if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+      continueIssue();
+    });
   }
 
   function onHashChange() {
     if (ignoreHash) { ignoreHash = false; return; }
     var view = routeFromHash();
-    if (view === currentView) return;
-    if (currentView === 'setup' && setupPage.isDirty() &&
+    if (view === currentView && view !== 'setup') return;
+    if (currentView === 'setup' && view !== 'setup' && setupPage.isDirty() &&
         !window.confirm('You have unsaved changes on the Setup page. Leave without saving them?')) {
       ignoreHash = true;
       window.location.hash = '#setup';
@@ -1779,6 +1859,10 @@
     $('#week-summary').addEventListener('change', onRecapChange);
     document.addEventListener('click', onCopyField);
     $('#mark-sent-btn').addEventListener('click', markSentClick);
+    $('#home-signout').addEventListener('click', signOut);
+    ['#to-home-btn', '#back-home-btn'].forEach(function (s) {
+      $(s).addEventListener('click', function (event) { event.preventDefault(); goHome(); });
+    });
     $('#ask-cancel').addEventListener('click', function () { $('#ask-dialog').close('no'); });
     $('#ask-confirm').addEventListener('click', function () {
       if (this.disabled || !$('#ask-dialog').open) return;
@@ -1787,6 +1871,15 @@
     $('#ask-dialog').addEventListener('close', onAskClose);
     window.addEventListener('hashchange', onHashChange);
     window.addEventListener('beforeunload', onBeforeUnload);
+    homePage = window.N350HomePage.create({
+      el: el,
+      call: callAdmin,
+      who: function () { return signedIn() ? { name: credential.name } : null; },
+      asUserError: asUserError,
+      issueInProgress: issueInProgress,
+      continueIssue: continueIssue,
+      newIssue: newIssue
+    });
     setupPage = window.N350SetupPage.create({
       el: el,
       helpers: window.N350Setup,
@@ -1828,7 +1921,7 @@
         goTo(1, { focus: false });
       }
       updateAdminUi();
-      if (routeFromHash() === 'setup') showSetupView();
+      if (routeFromHash() !== 'steps') applyRoute();
     });
   }
 

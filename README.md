@@ -13,25 +13,35 @@ You don't need to install anything or know any code to use it.
 
 Go to **https://350-seattle.github.io/Newsletter/**
 
-Want to look around first? Open **https://350-seattle.github.io/Newsletter/?demo=1**, or click **Try with sample data** on the first screen. Everything works with made-up blurbs, and nothing is sent anywhere.
+Want to look around first? Open **https://350-seattle.github.io/Newsletter/?demo=1**, or click **Try with sample data** on the sign-in page. Everything works with made-up blurbs, and nothing is sent anywhere.
 
 ---
 
-## The five steps
+## Sign in
 
-The bar across the top shows where you are. Steps 1 and 2 are always open; once blurbs are loaded you can jump between all five at any time. Your arrangement is kept if you refresh the page, but not if you close the tab.
+The first screen is the sign-in page. Click **Sign in with your 350 email**. A small Google window opens; choose your @350seattle.org account (if it doesn't open, allow pop-ups for this site). You stay signed in while the tab is open, for up to an hour; after that, or after a refresh, the builder asks you to sign in again when it needs to. Signing in takes you to the newsletter home.
 
-### 1. Sign in
-Click **Sign in with your 350 email**. A small Google window opens; choose your @350seattle.org account (if it doesn't open, allow pop-ups for this site). You stay signed in while the tab is open, for up to an hour; after that, or after a refresh, the builder asks you to sign in again when it needs to. Then click **Next: Review in the Sheet**.
+## The newsletter home
 
-### 2. Review in the Sheet
+After signing in you land on the home page (you can come back to it any time with **Home** in the top bar):
+- **Issues**: every issue on the website (the **Newsletters** category in WordPress), newest first, with its date and whether it's **Live**, a **Draft**, **Scheduled** or a **Sample draft**. Each title opens the issue in a new tab. Above the list, the issue teams are sending updates for now, and its deadline.
+  - **Create a new issue** opens the four newsletter steps below, starting at the Sheet. If an issue is in progress in this tab, **Continue** takes you back to it, and **Create a new issue** asks first before clearing it (nothing already published changes).
+- **Reminders**: every reminder email sent, newest first, one row per team (when, first or final, the team, sent or failed, by hand or automatic), and whether automatic reminders are on and when the next one goes out. No email addresses are shown.
+  - **Send a reminder** opens Setup and reminders at its Reminders part, where you preview and send. **Teams, Form and settings** opens the rest of Setup.
+- **Sign out** at the bottom.
+
+## The four newsletter steps
+
+The bar across the top shows where you are. Step 1 is always open; once blurbs are loaded you can jump between all four at any time. Your arrangement is kept if you refresh the page, but not if you close the tab. **Back to home** (on step 1) or **Home** in the top bar takes you back to the home page.
+
+### 1. Review in the Sheet
 **The newsletter Google Sheet** shows right inside the builder, but only after you sign in with your 350 email (signed out, you'll see a **Sign in** button instead; signing out or the sign-in running out hides it again). Read through this issue's blurbs and tick *Approved* on the ones ready to go. If the Sheet doesn't show or asks you to sign in, use **Open the Google Sheet in a new tab** (some browsers block Google sign-in inside other websites). Until the Sheet's address is added to `config.js`, a placeholder shows instead.
 
 While your mouse is over the Sheet, the mouse wheel scrolls only the Sheet, not the builder page; move the mouse off the Sheet to scroll the page.
 
 When you're done, click **Load approved blurbs**. Only rows ticked *Approved* come through.
 
-### 3. Arrange
+### 2. Arrange
 First, write **This week in summary**: a few friendly sentences about everything happening this week. It appears as an "In summary…" section under the board and at the top of the email. Leave a blank line between paragraphs. Aim for 120 words or fewer, and don't paste links or email addresses into it (put links in the items instead). If the Sheet sends a draft summary, it's filled in for you to edit. What you write is kept if you refresh or reload the blurbs.
 
 Then arrange the items. They're grouped by category (Take action, Events, and so on).
@@ -39,14 +49,14 @@ Then arrange the items. They're grouped by category (Take action, Events, and so
 - **Featured**: tick one item to make it the big first tile.
 - **Up / Down**: change the order of items, or of whole groups.
 
-The live preview shows the board as you go. To change any wording, fix it in the Google Sheet (step 2) and load again; your choices are kept.
+The live preview shows the board as you go. To change any wording, fix it in the Google Sheet (step 1) and load again; your choices are kept.
 
-### 4. Final check
+### 3. Final check
 You'll see the board exactly as it will be published, a list of problems and warnings, and every link so you can click each one and make sure it works.
 
 On the board, clicking a tile dims the board and opens that team's full update as a card on top, with its picture, the whole blurb and its link button. Close it with the **×** at the card's top right, or by clicking anywhere on the dimmed board outside the card. With a keyboard: Enter opens a tile, Tab reaches its link, and Shift+Tab then Enter closes it. This works on the website with no JavaScript, so WordPress can't strip it out.
 
-### 5. Publish and share
+### 4. Publish and share
 Do these in order:
 - **A. Publish to website.** You'll be asked to confirm. Each issue becomes a **post** in the **Newsletters** category on 350seattle.org. WordPress puts the date in a post's address (for example `https://350seattle.org/2026/12/06/dec-26-newsletter/`), so the address only appears once publishing is done, with a **Copy link** button. Publishing the same issue again within 45 days updates that post instead of making a second one; after 45 days the website refuses and says so.
   - If the website saves it as a **draft** (for example while things are being tested), the builder says "Saved as a draft on the website" and shows a **Draft** label. A draft isn't public yet, and its link (like `https://350seattle.org/?p=123`) only works while you're signed in to WordPress. Publish it in WordPress, or publish again once drafts are switched off, before sending the email.
@@ -70,7 +80,7 @@ The links include tracking tags (`utm_...`) so EveryAction and the website can s
 
 The one-time technical setup (the code, the Apps Script deployment, Google sign-in and the WordPress connection) is done once by whoever maintains the builder. **Everything after that happens in the builder**: you never need to open Apps Script, and rarely the Sheet itself.
 
-Anyone signed in with a 350 Seattle email sees a **Setup and reminders** button in the top bar. Opening the page's address while signed out asks you to sign in first. If the Apps Script ever refuses someone, the page says "Only newsletter admins can use this page." Your arrangement in the five steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
+Anyone signed in with a 350 Seattle email sees a **Setup and reminders** button in the top bar. Opening the page's address while signed out asks you to sign in first. If the Apps Script ever refuses someone, the page says "Only newsletter admins can use this page." Your arrangement in the newsletter steps is kept while you're on this page; **Back to the newsletter steps** takes you straight back. Each part saves on its own with its own **Save** button; a part you've changed but not saved says "Changed, not saved yet", and the browser asks before you leave with unsaved changes.
 
 - **Get started**: a checklist for a brand-new Sheet (build the Sheet's tabs, add a team, create the Form, fill in the issue). It disappears once everything is done.
 - **This issue**: the issue's title, its web address name (filled in from the title, like `dec-26-newsletter`; you can change it) and the submission deadline. **Start a new issue** saves these and starts the issue today: last issue's blurbs stay in the Sheet, and only updates sent from today on count for this issue.
@@ -90,7 +100,7 @@ Lead emails and lead names are shown on this page only. The builder never saves 
 
 ## What the problems and warnings mean
 
-**Problems** must be fixed before you can publish. Fix them in the Google Sheet (step 2) and load again, or leave that item out in step 3.
+**Problems** must be fixed before you can publish. Fix them in the Google Sheet (step 1) and load again, or leave that item out in step 2.
 
 | Problem | What to do |
 |---|---|
@@ -121,7 +131,7 @@ The builder explains what happened in plain words and **never throws away your a
 - *sent back something unexpected*: try **Sign out**, then sign in again. If it keeps happening, tell whoever looks after the builder.
 - *Signing in isn't set up yet*: the one-time setup below hasn't been done. You can still use the sample data.
 - *had a problem (error 500)*: the Google side had a hiccup. Wait a minute and try again.
-- Publishing keeps failing: use **Download HTML** (step 5D) and paste it into WordPress yourself.
+- Publishing keeps failing: use **Download HTML** (step 4D) and paste it into WordPress yourself.
 
 ---
 
@@ -182,6 +192,7 @@ Plain HTML, CSS and JavaScript: no framework, no build step, nothing loaded from
 |---|---|
 | `index.html`, `app.js`, `styles/app.css` | The builder pages and behavior |
 | `setup.js` | The Setup and reminders page (anyone signed in, at `#setup`; reads and writes the real Sheet) |
+| `home.js` | The newsletter home page (signed in, at `#home`): past issues from the website and every reminder sent |
 | `setup-helpers.js` | Pure helpers for that page: slug from title, email lists, validation, placeholders |
 | `setup-fake.js` | An in-memory stand-in for the backend's setup actions, used by the browser tests. Sends nothing. |
 | `apps-script/` | The backend's Api.gs and Wordpress.gs (the setup and reminder actions are being built separately to the contract in the appendix) |
@@ -285,6 +296,7 @@ For whoever maintains the Apps Script. Same transport as the other actions: a `P
 | Action | Who | Send | Reply (besides `ok`) |
 | --- | --- | --- | --- |
 | `me` | any 350 account | nothing | `you:{email, isAdmin}` |
+| `home` | any 350 account | nothing | `current:{title, slug, deadline, issueOpens}`, `issues:[{title, url, date, status, slug, sample}]` (the Newsletters category, newest first), `issuesError?` (the website couldn't be read; the rest still comes back), `reminders:{automatic, nextRun, log:[...] newest first}` |
 | `adminState` | admin | nothing | `sheet`, `form`, `settings`, `teams`, `sections`, `reminders` (below) |
 | `buildTabs` | admin | nothing | `created:[tab names]` (only creates missing tabs) |
 | `saveSettings` | admin | `settings:{...any of the fields below}` | `settings` |

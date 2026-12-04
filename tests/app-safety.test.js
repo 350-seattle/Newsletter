@@ -110,9 +110,17 @@ test('setup code never builds HTML from text and never puts details in the addre
   assert.ok(!/\.innerHTML\s*=/.test(setupJs), 'setup.js uses textContent/el() only');
   assert.ok(!/insertAdjacentHTML|outerHTML\s*=|document\.write/.test(setupJs));
   assert.ok(!/location\.(href|search)\s*=|history\.(push|replace)State/.test(setupJs), 'setup.js never changes the URL');
-  // The only addresses app.js puts in the hash are the two page names.
+  // The only addresses app.js puts in the hash are the page names.
   const hashWrites = code(app).match(/location\.hash\s*=(?!=)\s*[^;]+/g) || [];
-  hashWrites.forEach((h) => assert.match(h, /=\s*'#(setup|steps)'$/, h));
+  hashWrites.forEach((h) => assert.match(h, /=\s*'#(setup|steps|home)'$/, h));
+});
+
+test('home page code builds no HTML from text, never changes the address, shows no emails', () => {
+  const homeJs = read('home.js');
+  assert.ok(!/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=|document\.write/.test(homeJs), 'home.js uses textContent/el() only');
+  assert.ok(!/location\.|history\.(push|replace)State/.test(code(homeJs)), 'home.js never changes the URL');
+  assert.ok(!/\bfetch\s*\(|localStorage|sessionStorage|console\./.test(code(homeJs)), 'talks only through api.call, stores nothing, logs nothing');
+  assert.ok(/\^https:/.test(homeJs), 'issue links must be https');
 });
 
 test('the browser never sends email or calls Google services other than sign-in', () => {

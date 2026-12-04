@@ -66,6 +66,7 @@ var ADMIN = {
 function handleAdmin_(action, body, user) {
   switch (action) {
     case 'me': return { ok: true, you: { email: user.email, isAdmin: true } };
+    case 'home': return adminHome_();
     case 'adminState': return adminState_();
     case 'buildTabs': return adminBuildTabs_();
     case 'saveSettings': return adminSaveSettings_(body.settings);
@@ -80,6 +81,27 @@ function handleAdmin_(action, body, user) {
     case 'markSent': return withLock_(function () { return adminMarkSent_(body.items); });
     default: return null;
   }
+}
+
+/* ================================================================
+ * The home page: past issues (from the website), this issue, and
+ * every reminder sent (team names only, never emails).
+ * ================================================================ */
+function adminHome_() {
+  var ss = getSpreadsheet_();
+  var settings = readSettings_(ss);
+  var out = {
+    ok: true,
+    current: { title: settings.issueTitle, slug: settings.issueSlug, deadline: settings.deadline, issueOpens: settings.issueOpens },
+    issues: [],
+    reminders: { automatic: hasTrigger_(), nextRun: nextRun_(ss, settings), log: readLog_(ss, 500).reverse() }
+  };
+  try {
+    out.issues = listIssues_();
+  } catch (e) {
+    out.issuesError = e && e.apiError ? e.error : 'The website couldn\'t be reached.';
+  }
+  return out;
 }
 
 /* ================================================================
@@ -625,10 +647,10 @@ function logReminder_(ss, kind, team, result, by) {
   sh.appendRow([Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd h:mm a'), kind, team, result, by]);
 }
 
-function readLog_(ss) {
+function readLog_(ss, limit) {
   var sh = ss.getSheetByName(ADMIN.LOG_TAB);
   if (!sh || sh.getLastRow() < 2) return [];
-  var n = Math.min(sh.getLastRow() - 1, 20);
+  var n = Math.min(sh.getLastRow() - 1, limit || 20);
   return sh.getRange(sh.getLastRow() - n + 1, 1, n, 5).getValues().map(function (r) {
     return { when: cellText_(r[0]), kind: cellText_(r[1]), team: cellText_(r[2]), result: cellText_(r[3]),
       by: cellText_(r[4]) === 'automatic' ? 'automatic' : 'you' };

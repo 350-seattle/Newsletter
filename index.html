@@ -20,6 +20,7 @@
       </p>
       <div class="nb-header-tools">
         <span class="nb-badge" id="sample-badge" hidden>Sample mode</span>
+        <a class="nb-btn nb-btn--quiet" id="home-link" href="#home" hidden>Home</a>
         <a class="nb-btn nb-btn--quiet" id="setup-link" href="#setup" hidden>Setup and reminders</a>
         <a class="nb-btn nb-btn--quiet" id="steps-link" href="#steps" hidden>Back to the newsletter steps</a>
         <button type="button" class="nb-btn nb-btn--quiet" id="start-over">Start over</button>
@@ -29,11 +30,10 @@
 
   <nav class="nb-wrap nb-steps-nav" aria-label="Steps">
     <ol class="nb-steps">
-      <li><button type="button" class="nb-step" data-step="1"><span class="nb-step-num" aria-hidden="true">1</span><span class="nb-step-label"><span class="nb-sr">Step 1: </span>Sign in</span></button></li>
-      <li><button type="button" class="nb-step" data-step="2"><span class="nb-step-num" aria-hidden="true">2</span><span class="nb-step-label"><span class="nb-sr">Step 2: </span>Review in the Sheet</span></button></li>
-      <li><button type="button" class="nb-step" data-step="3"><span class="nb-step-num" aria-hidden="true">3</span><span class="nb-step-label"><span class="nb-sr">Step 3: </span>Arrange</span></button></li>
-      <li><button type="button" class="nb-step" data-step="4"><span class="nb-step-num" aria-hidden="true">4</span><span class="nb-step-label"><span class="nb-sr">Step 4: </span>Final check</span></button></li>
-      <li><button type="button" class="nb-step" data-step="5"><span class="nb-step-num" aria-hidden="true">5</span><span class="nb-step-label"><span class="nb-sr">Step 5: </span>Publish and share</span></button></li>
+      <li><button type="button" class="nb-step" data-step="2"><span class="nb-step-num" aria-hidden="true">1</span><span class="nb-step-label"><span class="nb-sr">Step 1: </span>Review in the Sheet</span></button></li>
+      <li><button type="button" class="nb-step" data-step="3"><span class="nb-step-num" aria-hidden="true">2</span><span class="nb-step-label"><span class="nb-sr">Step 2: </span>Arrange</span></button></li>
+      <li><button type="button" class="nb-step" data-step="4"><span class="nb-step-num" aria-hidden="true">3</span><span class="nb-step-label"><span class="nb-sr">Step 3: </span>Final check</span></button></li>
+      <li><button type="button" class="nb-step" data-step="5"><span class="nb-step-num" aria-hidden="true">4</span><span class="nb-step-label"><span class="nb-sr">Step 4: </span>Publish and share</span></button></li>
     </ol>
   </nav>
 
@@ -46,10 +46,10 @@
       <p class="nb-msg nb-msg--error">The Newsletter Builder needs JavaScript turned on in your browser.</p>
     </noscript>
 
-    <!-- Step 1 -->
-    <section class="nb-step-panel" id="step-1" data-step="1" aria-labelledby="step-1-title">
+    <!-- The sign-in page. Internally it is "step 1"; the builder's steps (2 to 5) are shown to people as 1 to 4. -->
+    <section class="nb-step-panel nb-signin-page" id="step-1" data-step="1" aria-labelledby="step-1-title">
       <h1 class="nb-title" id="step-1-title" tabindex="-1">Sign in</h1>
-      <p class="nb-lede">Sign in with your 350 Seattle email to review this issue's blurbs and build the board.</p>
+      <p class="nb-lede">Sign in with your 350 Seattle email to see the newsletter's past issues and reminders, and to create new ones.</p>
 
       <section class="nb-card nb-load" aria-labelledby="signin-title">
         <h2 class="nb-h2" id="signin-title">Your 350 account</h2>
@@ -65,7 +65,7 @@
 
       <div class="nb-actions">
         <span></span>
-        <button type="button" class="nb-btn" id="to-sheet-btn" data-goto="2">Next: Review in the Sheet</button>
+        <a class="nb-btn" id="to-home-btn" href="#home" hidden>Go to the newsletter home</a>
       </div>
     </section>
 
@@ -80,7 +80,7 @@
       </section>
 
       <div class="nb-actions">
-        <button type="button" class="nb-btn nb-btn--secondary" data-goto="1">Back</button>
+        <a class="nb-btn nb-btn--secondary" id="back-home-btn" href="#home">Back to home</a>
         <button type="button" class="nb-btn" id="load-btn">Load approved blurbs</button>
       </div>
     </section>
@@ -88,7 +88,7 @@
     <!-- Step 3 -->
     <section class="nb-step-panel" id="step-3" data-step="3" aria-labelledby="step-3-title" hidden>
       <h1 class="nb-title" id="step-3-title" tabindex="-1">Arrange the board</h1>
-      <p class="nb-lede">Choose which items to include, put them in order, and pick one to feature. The preview updates as you go. To change the wording, edit the <a id="sheet-link" href="#step-2">Google Sheet (step 2)</a> and load again.</p>
+      <p class="nb-lede">Choose which items to include, put them in order, and pick one to feature. The preview updates as you go. To change the wording, edit the <a id="sheet-link" href="#step-2">Google Sheet (step 1)</a> and load again.</p>
 
       <div class="nb-arrange">
         <div class="nb-arrange-col">
@@ -219,7 +219,30 @@
       </div>
     </section>
 
-    <!-- Setup and reminders (admins only) -->
+    <!-- Home: past issues and reminders (signed in) -->
+    <section class="nb-home" id="home-page" aria-labelledby="home-title" hidden>
+      <h1 class="nb-title" id="home-title" tabindex="-1">Newsletter home</h1>
+      <p class="nb-lede" id="home-greeting"></p>
+      <p class="nb-status" id="home-status" role="status"></p>
+      <div class="nb-home-grid">
+        <section class="nb-card nb-home-card" id="home-issues" aria-labelledby="home-issues-title">
+          <h2 class="nb-h2" id="home-issues-title">Issues</h2>
+          <div id="home-issue-actions"></div>
+          <div id="home-issues-list"></div>
+        </section>
+        <section class="nb-card nb-home-card" id="home-reminders" aria-labelledby="home-reminders-title">
+          <h2 class="nb-h2" id="home-reminders-title">Reminders</h2>
+          <div class="nb-home-buttons">
+            <a class="nb-btn" id="home-send-reminder" href="#setup-reminders">Send a reminder</a>
+            <a class="nb-btn nb-btn--secondary" id="home-setup" href="#setup">Teams, Form and settings</a>
+          </div>
+          <div id="home-reminders-list"></div>
+        </section>
+      </div>
+      <p class="nb-home-signout"><button type="button" class="nb-btn nb-btn--secondary" id="home-signout">Sign out</button></p>
+    </section>
+
+    <!-- Setup and reminders (anyone signed in) -->
     <section class="nb-setup" id="setup-page" aria-labelledby="setup-title" hidden>
       <h1 class="nb-title" id="setup-title" tabindex="-1">Setup and reminders</h1>
       <p class="nb-lede">Everything about the newsletter Sheet, its submission Form, the teams and the reminder emails, in one place. Each part saves on its own.</p>
@@ -287,6 +310,7 @@
   <script src="vendor/html-to-image-1.11.11.js"></script>
   <script src="setup-helpers.js"></script>
   <script src="setup.js"></script>
+  <script src="home.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

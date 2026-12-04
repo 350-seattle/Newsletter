@@ -184,7 +184,9 @@
       }
     }
 
-    function enter() {
+    var focusSection = '';
+    function enter(section) {
+      if (section !== undefined) focusSection = section || '';
       // Anyone signed in with a 350 email can use this page. If the Apps
       // Script refuses (forbidden), load() shows "Only newsletter admins…".
       if (!api.signedIn()) { showGate('signin'); return; }
@@ -204,6 +206,11 @@
         dirty = {};
         renderAll();
         status('sec-start', '');
+        if (focusSection && byId(focusSection + '-title')) {
+          byId(focusSection + '-title').focus();
+          byId(focusSection).scrollIntoView();
+          focusSection = '';
+        }
       }, function (err) {
         if (err && err.forbidden) { showGate('notAdmin'); return; }
         status('sec-start', errorText(err), 'error');

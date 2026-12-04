@@ -128,6 +128,31 @@ function assertCanUpdate_(existing, slug) {
 }
 
 /* ================================================================
+ * Past issues, for the builder's home page: every post in the
+ * Newsletters category, newest first (published, drafts, scheduled).
+ * ================================================================ */
+function listIssues_() {
+  var cfg = wpConfig_();
+  var path = '/posts?categories=' + cfg.categoryId +
+    '&status=publish,draft,pending,private,future&context=edit&orderby=date&order=desc&per_page=100' +
+    '&_fields=id,link,status,slug,date,title';
+  var posts = wpRequest_(cfg, 'get', path);
+  if (!Array.isArray(posts)) return [];
+  return posts.map(function (p) {
+    var title = p.title && typeof p.title === 'object' ? (p.title.raw || p.title.rendered || '') : String(p.title || '');
+    var slug = String(p.slug || '');
+    return {
+      title: String(title).replace(/<[^>]*>/g, '').trim().slice(0, 200) || '(no title)',
+      url: /^https?:\/\//i.test(String(p.link || '')) ? String(p.link) : '',
+      date: String(p.date || '').slice(0, 10),
+      status: String(p.status || ''),
+      slug: slug,
+      sample: slug.indexOf(WP.SAMPLE_PREFIX) === 0
+    };
+  });
+}
+
+/* ================================================================
  * WordPress REST helper
  * ================================================================ */
 function wpConfig_() {

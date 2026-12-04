@@ -193,3 +193,12 @@ Owner: "Some teams have multiple leads. Their names and emails are separated by 
 - [x] Admin.gs reads Lead Name / Lead Email cells split on semicolons (commas still accepted), writes them back as "a; b", sends each lead their own address in one email, greets "Hi Ana and Ben". Coordinator email saved with "; " too.
 - [x] Setup page: help text and errors say semicolons; saves "Ana; Ben"; preview greeting and recipient list use the same. setup-helpers: splitNames, joinNames, greetingNames.
 - [x] Tests: unit 76/76, browser 20/20. Owner must re-paste Admin.gs and deploy a New version.
+
+### Done: sign-in page and newsletter home (2026-12-04)
+Owner: "Create a sign in page that leads to a landing page where all past issues of the newsletter and reminders can be seen and new ones can be created."
+- [x] The first screen is the sign-in page (internally still "step 1"; no steps bar). Signing in there goes to #home. #home signed out shows the sign-in page.
+- [x] home.js (#home): Issues (all posts in the WordPress Newsletters category: title link, date, Live/Draft/Scheduled/Sample draft; current issue and deadline; Create a new issue / Continue, with a confirm before clearing) and Reminders (every Reminder Log row newest first, automatic on/off and next run; Send a reminder -> #setup-reminders focuses Setup's Reminders; Teams, Form and settings -> #setup). Sign out on home -> sign-in page. Header gets a Home link.
+- [x] The builder shows four steps (Review in the Sheet, Arrange, Final check, Publish and share), numbered 1-4 for people; data-step values are still 2-5 inside. Step 1's Back is "Back to home". All visible "step N" text renumbered.
+- [x] Backend: Admin.gs `home` action; Wordpress.gs `listIssues_` (status publish,draft,pending,private,future; per_page 100). A website error comes back as issuesError and the rest still loads.
+- [x] Tests: unit (admin-gs home + website-down; safety: home.js) and browser check 21 (sign-in -> home, keyboard, Lighthouse 100, phone width, new/continue/sign out); checks 4, 5, 8, 11, 19 follow the new flow. Fixed: link-buttons in the page body had link-coloured text (contrast).
+- [ ] Owner: re-paste Admin.gs and Wordpress.gs, deploy a New version.
