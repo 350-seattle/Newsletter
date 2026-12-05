@@ -92,8 +92,26 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     getPublishedUrl: () => 'https://docs.google.com/forms/d/e/real/viewform',
     isAcceptingResponses() { return this.accepting; },
     setAcceptingResponses(v) { this.accepting = v; },
-    getItems: () => Object.keys(lists).map((t) => ({ getTitle: () => t, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); } }) }))
+    added: [],
+    getItems(type) {
+      const listItems = Object.keys(lists).map((t) => ({ getTitle: () => t, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); } }) }));
+      return type ? listItems : listItems.concat(this.added.map((a) => ({ getTitle: () => a.title })));
+    },
+    item(kind) {
+      const a = { kind, title: '', help: '', image: null, choices: [], required: null };
+      const api = {
+        setTitle: (t) => { a.title = t; return api; }, setHelpText: (t) => { a.help = t; return api; },
+        setImage: (b) => { a.image = b; return api; }, setAlignment: () => api, setWidth: () => api,
+        createChoice: (v) => v, setChoices: (c) => { a.choices = JSON.parse(JSON.stringify(c)); return api; }, setRequired: (r) => { a.required = r; return api; }
+      };
+      this.added.push(a);
+      return api;
+    },
+    addSectionHeaderItem() { return this.item('section'); },
+    addImageItem() { return this.item('image'); },
+    addMultipleChoiceItem() { return this.item('choice'); }
   };
+  const images = { fail: false, urls: [] };
   const props = { CLIENT_ID, SHEET_ID: 'sheet-id', WP_URL: 'https://350seattle.org', WP_USER: 'newsletter', WP_APP_PASSWORD: 'xxxx' };
   const wpCalls = [];
   const wp = { down: false, posts: [
@@ -112,7 +130,7 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET' }, openById: () => ss, getActive: () => ss, flush() {} },
-    FormApp: { ItemType: { LIST: 'LIST' }, openByUrl: () => form, openById: () => form },
+    FormApp: { ItemType: { LIST: 'LIST' }, Alignment: { CENTER: 'CENTER' }, openByUrl: () => form, openById: () => form },
     MailApp: { sendEmail: (m) => { mail.push(m); }, getRemainingDailyQuota: () => quota - mail.length },
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
@@ -128,6 +146,11 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ text: s }) }) },
     UrlFetchApp: {
       fetch: (url) => {
+        if (url.includes('/form-examples/')) {
+          images.urls.push(url);
+          if (images.fail) throw new Error('fetch failed');
+          return { getBlob: () => ({ name: url }) };
+        }
         if (url.includes('/wp-json/wp/v2/posts')) {
           wpCalls.push(url);
           if (wp.down) return { getResponseCode: () => 500, getContentText: () => '{}' };
@@ -143,7 +166,7 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
   vm.createContext(sandbox);
   for (const f of ['Api.gs', 'Setup.gs', 'Admin.gs', 'Wordpress.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sandbox, { filename: f });
   const post = (action, body) => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(Object.assign({ idToken: 't', action }, body || {})) } }).text);
-  return { post, ss, lists, form, mail, props, triggers, wp, wpCalls, tab: (n) => ss.getSheetByName(n), sandbox };
+  return { post, ss, lists, form, images, mail, props, triggers, wp, wpCalls, tab: (n) => ss.getSheetByName(n), sandbox };
 }
 
 test('anyone signed in with a 350 account counts as an admin', () => {
@@ -158,7 +181,7 @@ test('adminState reads the real Teams, Lists, Settings and Form', () => {
   const s = b.post('adminState');
   assert.equal(s.ok, true, JSON.stringify(s));
   assert.equal(s.sheet.tabsBuilt, true);
-  assert.deepEqual(s.form, { exists: true, url: 'https://docs.google.com/forms/d/e/real/viewform', accepting: true });
+  assert.deepEqual(s.form, { exists: true, url: 'https://docs.google.com/forms/d/e/real/viewform', accepting: true, sizeQuestion: false });
   assert.equal(s.settings.issueTitle, 'December 2026');
   assert.equal(s.settings.deadline, '2026-12-11', 'a real date cell becomes yyyy-mm-dd');
   assert.equal(s.settings.firstReminderDays, 5);
@@ -333,4 +356,45 @@ test('every reminder is kept: the log only grows, keeps old rows, and is protect
   assert.equal(h.reminders.log.length, 31, 'the home page shows every reminder, not just recent ones');
   assert.deepEqual([h.reminders.log[30].team, h.reminders.log[30].issue], ['Old Team', '']);
   assert.equal(b.post('adminState').reminders.log.length, 20, 'Setup shows the latest 20');
+});
+
+test('the Form gets a Preferred Tile Size question with a picture of each size, once', () => {
+  const b = backend();
+  assert.equal(b.post('adminState').form.sizeQuestion, false);
+  const r = b.post('addSizeQuestion');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.added, true);
+  assert.deepEqual(r.warnings, []);
+  const kinds = b.form.added.map((a) => a.kind + ':' + a.title);
+  assert.deepEqual(kinds, ['section:How big should your tile be?', 'image:Small', 'image:Standard', 'image:Wide', 'image:Full width', 'choice:Preferred Tile Size']);
+  assert.deepEqual(b.images.urls, ['small', 'standard', 'wide', 'full'].map((k) => 'https://350-seattle.github.io/Newsletter/form-examples/size-' + k + '.png'));
+  const q = b.form.added[5];
+  assert.deepEqual(q.choices, ['Small', 'Standard', 'Wide', 'Full width']);
+  assert.equal(q.required, false, 'teams can skip it');
+  assert.equal(b.post('adminState').form.sizeQuestion, true);
+  assert.equal(b.post('addSizeQuestion').added, false, 'not added twice');
+  assert.equal(b.form.added.length, 6);
+});
+
+test('if the pictures can\'t be fetched, the question is still added, with a warning', () => {
+  const b = backend();
+  b.images.fail = true;
+  const r = b.post('addSizeQuestion');
+  assert.equal(r.added, true);
+  assert.match(r.warnings[0], /pictures couldn't be added/);
+  assert.deepEqual(b.form.added.map((a) => a.kind), ['section', 'choice']);
+});
+
+test('the items reply carries each team\'s preferred tile size', () => {
+  const b = backend();
+  const sh = b.tab('Form Responses 1');
+  sh.rows[0].push('Preferred Tile Size');
+  sh.rows[2].push('Full width');
+  let r = b.post('items');
+  assert.equal(r.items[0].size, 'full');
+  sh.rows[2][14] = 'Something else';
+  assert.equal(b.post('items').items[0].size, '', 'unknown answers are ignored');
+  // Sheets without the column still work
+  const b2 = backend();
+  assert.equal(b2.post('items').items[0].size, '');
 });

@@ -218,3 +218,12 @@ Owner: "Make the size squares in the arrange step adjustable"
 - [x] Sizes are saved in the tab's arrangement (sessionStorage, re-checked on load) and kept when blurbs are reloaded (matched by id).
 - [x] Tests: unit 83/83 (tests/sizes.test.js); browser 22/22 (new check 22: pickers, keyboard, preview widths, phone, refresh, excluded).
 - [x] Follow-up (owner: "doesn't seem like it works"): Small was the same width as Standard, and browsers could keep old scripts for ~10 minutes. Now the board grid has fine columns (12 across on 3-column boards: Small 3, Standard 4, Wide 8, Full 12; 6 across on 2-column boards), so every size is visibly different, and index.html loads scripts/CSS with ?v=<date> so a deploy is picked up at once. **Bump the ?v= value in index.html whenever app files change.** Check 4 now counts tiles per row.
+
+### Done: the Form asks for a preferred tile size, with examples (2026-12-04)
+Owner: "The form should now ask for the prefered size and show each example"
+- [x] form-examples/size-{small,standard,wide,full}.png (made by tools/make-size-examples.mjs): a mini board with the chosen size highlighted.
+- [x] Admin.gs: addSizeQuestion_ adds a section header, one image item per size (fetched from the GitHub Pages site), then an optional multiple choice "Preferred Tile Size" (Small / Standard / Wide / Full width). Added once (checked by title). New Forms get it after the response tab is prepared (so K–N aren't overwritten). Existing Forms: Setup's "Add the tile size question" button (action addSizeQuestion), or run addSizeQuestion() in the editor. formInfo_ reports sizeQuestion. If pictures can't be fetched, the question is still added with a warning.
+- [x] Api.gs: optional column "Preferred Tile Size" -> item.size (small/standard/wide/full, else ''). render-board sanitizeItems keeps only known sizes.
+- [x] Arrange: each tile starts at the team's size ("Team asked for Small" note); the editor's pick wins; Featured defaults to Wide only when the team didn't choose.
+- [x] Tests: unit 87/87; browser 23/23 (check 22 covers the asked-for default; new check 23: Setup button). index.html ?v= bumped to 2026-12-04c.
+- [ ] Owner: re-paste Admin.gs and Api.gs, deploy a New version, then click "Add the tile size question" under Setup > Submission Form. Google may ask to allow "connect to an external service" (fetching the pictures) the first time; run authorizeAdmin if it does.

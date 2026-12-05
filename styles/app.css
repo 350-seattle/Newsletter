@@ -789,6 +789,11 @@ main.nb-wrap {
   font-weight: 400;
 }
 
+.nb-item-asked {
+  font-size: 0.85rem;
+  color: var(--nb-muted, #4A4A4A);
+}
+
 .nb-select:disabled {
   opacity: 0.6;
 }

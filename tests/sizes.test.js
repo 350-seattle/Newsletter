@@ -30,6 +30,11 @@ test('each tile gets its chosen size; featured defaults to wide, the rest to sta
   assert.ok(!/onclick/.test(out.join(' ')));
 });
 
+test('sanitizeItems keeps a known size from the Form and drops anything else', () => {
+  const out = N350.sanitizeItems([{ id: 'a', size: 'wide' }, { id: 'b', size: 'huge' }, { id: 'c', size: { x: 1 } }, { id: 'd' }]).items;
+  assert.deepEqual(out.map((i) => i.size), ['wide', '', '', '']);
+});
+
 test('a featured tile can be made smaller', () => {
   const items = N350.sanitizeItems(sample.items).items.slice(0, 2);
   items[1].featured = true;

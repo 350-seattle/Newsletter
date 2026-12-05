@@ -1587,7 +1587,10 @@ try {
   const selects = await page.$$eval('#arrange-list select[id^="size-"]', (els) => els.map((e) => ({ id: e.id, value: e.value, label: e.labels[0] && e.labels[0].textContent })));
   const incs = await page.$$eval('#arrange-list input[id^="inc-"]', (els) => els.length);
   notes.onePerItem = selects.length === incs && selects.every((s) => /^Size/.test(s.label));
-  notes.defaults = selects.every((s) => s.value === 'standard');
+  // Every tile starts Standard, except the sample item whose team asked for Small on the Form.
+  notes.defaults = selects.every((s) => s.value === (s.id === 'size-7' ? 'small' : 'standard'));
+  notes.askedShown = await page.evaluate(() => document.getElementById('asked-7') && document.getElementById('asked-7').textContent === 'Team asked for Small' &&
+    !document.getElementById('asked-0'));
   // Featuring an item makes it wide by default
   const k0 = selects[0].id.slice(5);
   const k1 = selects[1].id.slice(5);
@@ -1649,6 +1652,35 @@ try {
   await page.browserContext().close();
 } catch (e) {
   record(22, 'Arrange: tile sizes adjustable, previewed, kept', false, String(e && e.stack || e));
+}
+
+
+// ============================================================= CHECK 23
+// Setup: the Form gets the "Preferred Tile Size" question from a button.
+try {
+  const notes = {};
+  const state = SetupFake.sampleState(ADMIN_EMAIL);
+  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true, sizeQuestion: false };
+  const fake = SetupFake.create({ state });
+  const page = await newPage({ width: 1280, mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await page.click('#setup-link');
+  await page.waitForSelector('#form-add-size', { timeout: 10000 });
+  notes.offered = await page.evaluate(() => /Preferred Tile Size/.test(document.getElementById('form-size-state').textContent));
+  await tabTo(page, (f) => f.id === 'form-add-size', 'add the tile size question');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.getElementById('form-add-size') && /asks teams for a preferred tile size/.test(document.getElementById('form-size-state').textContent), { timeout: 10000 });
+  notes.added = countOf(page, 'addSizeQuestion') === 1;
+  notes.focus = await page.evaluate(() => document.activeElement && document.activeElement.id === 'form-size-state');
+  notes.statusSaid = await page.evaluate(() => /Added the tile size question/.test(document.querySelector('#sec-form').textContent));
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(23, 'Setup: add the Preferred Tile Size question to the Form', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'offered when missing, added by keyboard, sent once, focus moved to the result');
+  await page.browserContext().close();
+} catch (e) {
+  record(23, 'Setup: add the Preferred Tile Size question to the Form', false, String(e && e.stack || e));
 }
 
 await browser.close();

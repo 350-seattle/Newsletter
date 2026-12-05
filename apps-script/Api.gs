@@ -48,6 +48,7 @@ var API = {
     link: 'Link',
     image: 'Image Link',
     imageAlt: 'Image Description',
+    size: 'Preferred Tile Size',
     approved: 'Approved',
     sent: 'Sent'
   }
@@ -128,7 +129,7 @@ function listItems_() {
   var col = columnIndexes_(values[0] || []);
   var missing = [];
   Object.keys(API.COLS).forEach(function (k) {
-    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'sent') missing.push(API.COLS[k]);
+    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'size' && k !== 'sent') missing.push(API.COLS[k]);
   });
   if (missing.length) throw apiError_('The Sheet is missing a column named: ' + missing.join(', ') + '.', false);
 
@@ -149,10 +150,21 @@ function listItems_() {
       link: text_(row[col.link]),
       linkLabel: 'Read more',
       image: col.image === undefined ? '' : text_(row[col.image]),
-      imageAlt: col.imageAlt === undefined ? '' : text_(row[col.imageAlt])
+      imageAlt: col.imageAlt === undefined ? '' : text_(row[col.imageAlt]),
+      size: col.size === undefined ? '' : sizeKey_(row[col.size])
     });
   }
   return { ok: true, issue: issueInfo_(ss), items: items };
+}
+
+// The Form's "Preferred Tile Size" answer -> small | standard | wide | full ('' if none).
+function sizeKey_(v) {
+  var s = text_(v).toLowerCase();
+  if (/^small/.test(s)) return 'small';
+  if (/^standard/.test(s)) return 'standard';
+  if (/^wide/.test(s)) return 'wide';
+  if (/^full/.test(s)) return 'full';
+  return '';
 }
 
 function issueInfo_(ss) {

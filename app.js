@@ -612,7 +612,7 @@
         if (state.excluded[k]) return;
         var item = Object.assign({}, state.items[k]);
         item.featured = state.featured === k;
-        item.size = N350.tileSize({ featured: item.featured, size: state.sizes[k] });
+        item.size = sizeOf(k);
         out.push(item);
       });
     });
@@ -654,6 +654,13 @@
   }
 
   var SIZE_CHOICES = [['small', 'Small'], ['standard', 'Standard'], ['wide', 'Wide'], ['full', 'Full width']];
+  var SIZE_NAMES = { small: 'Small', standard: 'Standard', wide: 'Wide', full: 'Full width' };
+
+  // A tile's size: what the editor picked here, else what the team asked for
+  // on the Form, else Wide for the featured item and Standard for the rest.
+  function sizeOf(key) {
+    return N350.tileSize({ featured: state.featured === key, size: state.sizes[key] || state.items[key].size });
+  }
 
   function renderArrangeList() {
     var root = $('#arrange-list');
@@ -705,9 +712,10 @@
             el('label', { className: 'nb-size', 'for': 'size-' + key }, ['Size',
               el('select', { className: 'nb-select', id: 'size-' + key, disabled: excluded, 'aria-describedby': 'head-' + key + ' feature-note' },
                 SIZE_CHOICES.map(function (c) {
-                  return el('option', { value: c[0], selected: N350.tileSize({ featured: featured, size: state.sizes[key] }) === c[0], text: c[1] });
+                  return el('option', { value: c[0], selected: sizeOf(key) === c[0], text: c[1] });
                 }))
             ]),
+            item.size ? el('span', { className: 'nb-item-asked', id: 'asked-' + key, text: 'Team asked for ' + SIZE_NAMES[item.size] }) : null,
             el('div', { className: 'nb-move' }, [
               moveButton('up-' + key, 'Move "' + headline + '" up', pos > 0),
               moveButton('down-' + key, 'Move "' + headline + '" down', pos < cat.keys.length - 1)

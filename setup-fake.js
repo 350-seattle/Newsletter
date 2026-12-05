@@ -53,7 +53,7 @@
   function emptyState() {
     return {
       sheet: { tabsBuilt: false },
-      form: { exists: false, url: '', accepting: false },
+      form: { exists: false, url: '', accepting: false, sizeQuestion: false },
       settings: {
         issueTitle: '', issueSlug: '', deadline: '', issueOpens: '',
         coordinatorEmail: '', firstReminderDays: 5, finalReminderDays: 1,
@@ -142,7 +142,7 @@
       return {
         ok: true,
         sheet: copy(st.sheet),
-        form: { exists: st.form.exists, url: st.form.url, accepting: st.form.accepting },
+        form: { exists: st.form.exists, url: st.form.url, accepting: st.form.accepting, sizeQuestion: st.form.exists ? st.form.sizeQuestion === true : undefined },
         settings: copy(st.settings),
         teams: copy(st.teams),
         sections: copy(st.sections),
@@ -227,9 +227,15 @@
           if (st.form.exists) return fail('The Form already exists.');
           if (!st.teams.some(function (t) { return t.active; })) return fail('Add at least one active team before creating the Form.');
           formCount++;
-          st.form = { exists: true, url: 'https://forms.gle/fake-newsletter-form-' + formCount, accepting: true };
+          st.form = { exists: true, url: 'https://forms.gle/fake-newsletter-form-' + formCount, accepting: true, sizeQuestion: true };
           return { ok: true, url: st.form.url, warnings: [] };
         }
+
+        case 'addSizeQuestion':
+          if (!st.form.exists) return fail('There is no Form yet.');
+          var added = st.form.sizeQuestion !== true;
+          st.form.sizeQuestion = true;
+          return { ok: true, added: added, warnings: [] };
 
         case 'setFormOpen':
           if (!st.form.exists) return fail('There is no Form yet.');

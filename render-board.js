@@ -173,11 +173,13 @@
       raw = raw && typeof raw === 'object' ? raw : {};
       var item = {};
       KNOWN_FIELDS.forEach(function (f) { item[f] = cleanString(raw[f]); });
+      // The size the team asked for on the Form ('' if none or unknown).
+      item.size = SIZES.indexOf(raw.size) !== -1 ? raw.size : '';
       if (!item.id) item.id = 'item-' + (index + 1);
       var label = item.headline || item.id;
 
       Object.keys(raw).forEach(function (key) {
-        if (KNOWN_FIELDS.indexOf(key) !== -1) return;
+        if (KNOWN_FIELDS.indexOf(key) !== -1 || key === 'size') return;
         var v = raw[key];
         if (/mail|contact/i.test(key) || (typeof v === 'string' && containsEmail(v))) {
           if (v != null && String(v).trim() !== '') {

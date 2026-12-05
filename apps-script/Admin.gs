@@ -33,6 +33,16 @@ var ADMIN = {
   LISTS_TAB: 'Lists',
   SETTINGS_TAB: 'Settings',
   LOG_TAB: 'Reminder Log',
+  // The "Preferred Tile Size" question and its example pictures (public
+  // images on the builder's own GitHub Pages site).
+  SIZE_QUESTION: 'Preferred Tile Size',
+  SIZE_EXAMPLES_URL: 'https://350-seattle.github.io/Newsletter/form-examples/',
+  SIZE_CHOICES: [
+    ['small', 'Small', 'A quarter of the board\'s width.'],
+    ['standard', 'Standard', 'A third of the board\'s width. Most updates use this.'],
+    ['wide', 'Wide', 'Two thirds of the board\'s width.'],
+    ['full', 'Full width', 'The whole width of the board. Best for big announcements.']
+  ],
   LOG_COLS: ['When', 'Reminder', 'Team', 'Result', 'How', 'Issue'],
   NEEDED_TABS: ['Teams', 'Settings', 'Lists'],
   TEAM_COLS: ['Team Name', 'Lead Name', 'Lead Email', 'Active'],
@@ -76,6 +86,7 @@ function handleAdmin_(action, body, user) {
     case 'saveTeams': return adminSaveTeams_(body.teams);
     case 'saveSections': return adminSaveSections_(body.sections);
     case 'createForm': return adminCreateForm_();
+    case 'addSizeQuestion': return withLock_(function () { return adminAddSizeQuestion_(); });
     case 'setFormOpen': return adminSetFormOpen_(body.open === true);
     case 'reminderPreview': return adminReminderPreview_(body.kind);
     case 'sendReminders': return withLock_(function () { return adminSendReminders_(body.kind, body.force === true, 'by hand'); });
@@ -359,7 +370,7 @@ function formInfo_(ss) {
   try { url = form.getPublishedUrl() || link; } catch (e) { /* keep the Settings link */ }
   var accepting = true;
   try { accepting = form.isAcceptingResponses(); } catch (e) { /* assume open */ }
-  return { exists: true, url: url, accepting: accepting };
+  return { exists: true, url: url, accepting: accepting, sizeQuestion: hasSizeQuestion_(form) };
 }
 
 function addFormUpdate_(reply, ss, title, choices, what) {
@@ -424,8 +435,58 @@ function adminCreateForm_() {
       }
     }
   }
+  // Added after the response tab is set up, so its column lands after the
+  // Status/Approved/Sent/Editor Notes columns instead of under them.
+  addSizeQuestion_(form, warnings);
   writeFormLinks_(ss, form);
   return { ok: true, url: form.getPublishedUrl(), warnings: warnings };
+}
+
+/* ---------------- "Preferred Tile Size" on the Form ----------------
+ * One picture per size (Small, Standard, Wide, Full width), then the
+ * question. Optional for teams; the editor makes the final call in the
+ * builder's Arrange step, where each tile starts at the size asked for. */
+function hasSizeQuestion_(form) {
+  try {
+    return form.getItems().some(function (it) { return it.getTitle() === ADMIN.SIZE_QUESTION; });
+  } catch (e) { return false; }
+}
+
+function addSizeQuestion_(form, warnings) {
+  if (hasSizeQuestion_(form)) return false;
+  form.addSectionHeaderItem().setTitle('How big should your tile be?')
+    .setHelpText('Pick the size you\'d like your update to be on the news board. The newsletter editor makes the final call.');
+  var pictures = 0;
+  ADMIN.SIZE_CHOICES.forEach(function (c) {
+    try {
+      var blob = UrlFetchApp.fetch(ADMIN.SIZE_EXAMPLES_URL + 'size-' + c[0] + '.png').getBlob();
+      form.addImageItem().setTitle(c[1]).setHelpText(c[2]).setImage(blob)
+        .setAlignment(FormApp.Alignment.CENTER).setWidth(600);
+      pictures++;
+    } catch (e) { /* the question still works without the picture */ }
+  });
+  if (pictures < ADMIN.SIZE_CHOICES.length) {
+    warnings.push('Some tile size example pictures couldn\'t be added. The question was added without them.');
+  }
+  var q = form.addMultipleChoiceItem().setTitle(ADMIN.SIZE_QUESTION)
+    .setHelpText('Optional. If you skip this, your update uses Standard.');
+  q.setChoices(ADMIN.SIZE_CHOICES.map(function (c) { return q.createChoice(c[1]); })).setRequired(false);
+  return true;
+}
+
+function adminAddSizeQuestion_() {
+  var form = linkedForm_(getSpreadsheet_());
+  if (!form) throw apiError_('There is no Form yet, or this script can\'t open it.', false);
+  var warnings = [];
+  var added = addSizeQuestion_(form, warnings);
+  return { ok: true, added: added, warnings: warnings };
+}
+
+// Run once from the Apps Script editor to add the question to an existing Form
+// (the Setup page has the same button).
+function addSizeQuestion() {
+  var r = adminAddSizeQuestion_();
+  Logger.log(r.added ? 'Added the Preferred Tile Size question.' + (r.warnings.length ? ' ' + r.warnings.join(' ') : '') : 'The Form already has it.');
 }
 
 function adminSetFormOpen_(open) {

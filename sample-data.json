@@ -99,7 +99,8 @@
       "link": "https://example.org/count",
       "linkLabel": "Pick a shift",
       "image": "samples/bus.svg",
-      "imageAlt": "Illustration of a bus and a bicycle on a city street"
+      "imageAlt": "Illustration of a bus and a bicycle on a city street",
+      "size": "small"
     }
   ]
 }
