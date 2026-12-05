@@ -319,6 +319,35 @@
   aspect-ratio: 3 / 2;
 }
 
+/* ---- Tile sizes (chosen per item in the Arrange step) ---- */
+.n350-board .n350-tile.n350-size-small .n350-media img {
+  aspect-ratio: 1 / 1;
+}
+
+.n350-board .n350-tile.n350-size-standard .n350-media img {
+  aspect-ratio: 4 / 5;
+}
+
+.n350-board .n350-tile.n350-size-wide .n350-media img {
+  aspect-ratio: 3 / 2;
+}
+
+.n350-board .n350-tile.n350-size-full .n350-media img {
+  aspect-ratio: 2 / 1;
+}
+
+.n350-board .n350-tile--text.n350-size-small .n350-summary {
+  min-height: 150px;
+}
+
+.n350-board .n350-tile--text.n350-size-small .n350-headline {
+  font-size: 1.2rem;
+}
+
+.n350-board .n350-tile--text.n350-size-full .n350-summary {
+  min-height: 180px;
+}
+
 .n350-board .n350-tile--featured .n350-headline {
   font-size: 1.35rem;
 }
@@ -515,8 +544,18 @@
     gap: 18px;
   }
 
-  .n350-board .n350-tile--featured {
+  .n350-board .n350-tile--featured,
+  .n350-board .n350-tile.n350-size-wide {
     grid-column: span 2;
+  }
+
+  .n350-board .n350-tile.n350-size-small,
+  .n350-board .n350-tile.n350-size-standard {
+    grid-column: auto;
+  }
+
+  .n350-board .n350-tile.n350-size-full {
+    grid-column: 1 / -1;
   }
 }
 

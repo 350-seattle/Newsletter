@@ -47,7 +47,8 @@ First, write **This week in summary**: a few friendly sentences about everything
 
 Then arrange the items. They're grouped by category (Take action, Events, and so on).
 - **Include**: untick to leave an item off this issue.
-- **Featured**: tick one item to make it the big first tile.
+- **Featured**: tick one item to put it first with a "Featured" label. It starts out Wide; change its Size to make it smaller or bigger.
+- **Size**: how big each tile is on the board: **Small** (one column, shorter), **Standard** (one column), **Wide** (two columns) or **Full width** (the whole board). On phones the board is one column, so every tile is full width there. The size is saved with the published board, so changing it later doesn't affect past issues.
 - **Up / Down**: change the order of items, or of whole groups.
 
 The live preview shows the board as you go. To change any wording, fix it in the Google Sheet (step 1) and load again; your choices are kept.

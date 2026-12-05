@@ -45,6 +45,7 @@
       categories: [],      // [{ name, keys: [item index, ...] }]
       excluded: {},        // { key: true } for left-out items
       featured: null,      // key of the featured item
+      sizes: {},           // { key: 'small' | 'standard' | 'wide' | 'full' } tile sizes picked in Arrange
       sourceWarnings: [],  // warnings from sanitizing (emails removed, etc.)
       weekSummary: '',     // "This week in summary", written by the volunteer
       weekSummaryEdited: false,
@@ -199,6 +200,12 @@
       });
       merged.excluded = s.excluded && typeof s.excluded === 'object' ? s.excluded : {};
       merged.featured = typeof s.featured === 'number' && items[s.featured] ? s.featured : null;
+      merged.sizes = {};
+      if (s.sizes && typeof s.sizes === 'object') {
+        Object.keys(s.sizes).forEach(function (k) {
+          if (items[Number(k)] && N350.SIZES.indexOf(s.sizes[k]) !== -1) merged.sizes[Number(k)] = s.sizes[k];
+        });
+      }
       merged.sourceWarnings = Array.isArray(s.sourceWarnings) ? s.sourceWarnings.filter(function (w) { return w && typeof w.message === 'string'; }) : [];
       merged.step = Math.min(Math.max(parseInt(s.step, 10) || 1, 1), 5);
       merged.maxStep = Math.min(Math.max(parseInt(s.maxStep, 10) || 1, merged.step), 5);
@@ -328,6 +335,10 @@
     });
     var fid = prev.featured != null ? idOf(prev, prev.featured) : null;
     if (fid != null && keyById[fid] != null) next.featured = keyById[fid];
+    Object.keys(prev.sizes || {}).forEach(function (k) {
+      var id = idOf(prev, Number(k));
+      if (id != null && keyById[id] != null) next.sizes[keyById[id]] = prev.sizes[k];
+    });
     next.publishedUrl = prev.publishedUrl;
     next.publishedStatus = prev.publishedStatus;
     if (prev.weekSummaryEdited) {
@@ -601,6 +612,7 @@
         if (state.excluded[k]) return;
         var item = Object.assign({}, state.items[k]);
         item.featured = state.featured === k;
+        item.size = N350.tileSize({ featured: item.featured, size: state.sizes[k] });
         out.push(item);
       });
     });
@@ -641,6 +653,8 @@
     }, [id.indexOf('up-') !== -1 ? '↑ Up' : '↓ Down']);
   }
 
+  var SIZE_CHOICES = [['small', 'Small'], ['standard', 'Standard'], ['wide', 'Wide'], ['full', 'Full width']];
+
   function renderArrangeList() {
     var root = $('#arrange-list');
     var focusedId = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : null;
@@ -648,7 +662,7 @@
     var issues = itemIssues();
 
     root.appendChild(el('p', { className: 'nb-help nb-feature-note', id: 'feature-note' },
-      ['Tick "Featured" on one item to make it the big first tile. Only one item can be featured.']));
+      ['Tick "Featured" on one item to make it the first tile, with a Featured label. Only one item can be featured. Use Size to make any tile smaller or bigger: Small, Standard (one column), Wide (two columns) or Full width. On phones every tile is full width.']));
 
     state.categories.forEach(function (cat, ci) {
       var hid = 'cat-h-' + ci;
@@ -687,6 +701,12 @@
             el('label', { className: 'nb-check' }, [
               el('input', { type: 'checkbox', id: 'feat-' + key, checked: featured, disabled: excluded, 'aria-describedby': 'head-' + key + ' feature-note' }),
               'Featured'
+            ]),
+            el('label', { className: 'nb-size', 'for': 'size-' + key }, ['Size',
+              el('select', { className: 'nb-select', id: 'size-' + key, disabled: excluded, 'aria-describedby': 'head-' + key + ' feature-note' },
+                SIZE_CHOICES.map(function (c) {
+                  return el('option', { value: c[0], selected: N350.tileSize({ featured: featured, size: state.sizes[key] }) === c[0], text: c[1] });
+                }))
             ]),
             el('div', { className: 'nb-move' }, [
               moveButton('up-' + key, 'Move "' + headline + '" up', pos > 0),
@@ -743,10 +763,14 @@
 
   function onArrangeChange(event) {
     var input = event.target;
-    var m = /^(inc|feat)-(\d+)$/.exec(input.id);
+    var m = /^(inc|feat|size)-(\d+)$/.exec(input.id);
     if (!m) return;
     var key = Number(m[2]);
-    if (m[1] === 'inc') {
+    if (m[1] === 'size') {
+      if (N350.SIZES.indexOf(input.value) === -1) return;
+      state.sizes[key] = input.value;
+      announce('"' + (state.items[key].headline || 'Item') + '" is now ' + input.options[input.selectedIndex].text.toLowerCase() + '.');
+    } else if (m[1] === 'inc') {
       if (input.checked) delete state.excluded[key];
       else {
         state.excluded[key] = true;

@@ -210,3 +210,10 @@ Owner: "have only one button and make sure that past reminders are saved"
 - [x] Home lists every row (the old 500 cap is gone); Setup shows the latest 20 and says where the rest are. Both tables show the Issue.
 - [x] Tests: unit 80/80 (new: log only grows, old rows kept, protected, home shows all); browser 21/21.
 - [ ] Owner: re-paste Admin.gs, deploy a New version.
+
+### Done: adjustable tile sizes in Arrange (2026-12-04)
+Owner: "Make the size squares in the arrange step adjustable"
+- [x] Each Arrange row has a Size picker: Small (1 column, square image, shorter text tile), Standard (1 column), Wide (2 columns), Full width (1 / -1). Featured defaults to Wide (as before) but can be changed. Disabled while an item is left out.
+- [x] render-board.js: SIZES + tileSize(); every tile gets an n350-size-* class (unknown values fall back). board.css: size rules; Small/Standard undo the featured span. CSS is inside each published fragment, so past issues don't change. dist/ rebuilt.
+- [x] Sizes are saved in the tab's arrangement (sessionStorage, re-checked on load) and kept when blurbs are reloaded (matched by id).
+- [x] Tests: unit 83/83 (tests/sizes.test.js); browser 22/22 (new check 22: pickers, keyboard, preview widths, phone, refresh, excluded).

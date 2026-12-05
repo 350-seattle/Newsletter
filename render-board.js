@@ -334,11 +334,28 @@
     return (String(css).match(/@font-face\s*\{[^}]*\}/g) || []).join('\n');
   }
 
+  /*
+   * Tile sizes, chosen per item in the Arrange step.
+   *   small     one column, shorter (square image)
+   *   standard  one column (the usual tile)
+   *   wide      two columns
+   *   full      the whole width of the board
+   * With no size given, the featured item is wide and the rest standard.
+   * On a phone the board is one column, so every size is full width there.
+   */
+  var SIZES = ['small', 'standard', 'wide', 'full'];
+  function tileSize(item) {
+    var s = item && typeof item.size === 'string' ? item.size : '';
+    if (SIZES.indexOf(s) !== -1) return s;
+    return item && item.featured ? 'wide' : 'standard';
+  }
+
   function renderTile(issue, item, opts) {
     var imageUrl = item.image ? parseUrl(item.image, opts.assetBaseUrl || undefined) : null;
     var hasImage = !!imageUrl && (imageUrl.protocol === 'http:' || imageUrl.protocol === 'https:');
     var classes = ['n350-tile', hasImage ? 'n350-tile--image' : 'n350-tile--text'];
     if (item.featured) classes.push('n350-tile--featured');
+    classes.push('n350-size-' + tileSize(item));
 
     var media = hasImage
       ? '<span class="n350-media"><img src="' + escapeHtml(imageUrl.toString()) + '" alt="' +
@@ -660,6 +677,8 @@
     sanitizeItems: sanitizeItems,
     validate: validate,
     tagUrl: tagUrl,
+    SIZES: SIZES,
+    tileSize: tileSize,
     slugify: slugify,
     escapeHtml: escapeHtml,
     isHttpUrl: isHttpUrl,

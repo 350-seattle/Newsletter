@@ -1575,6 +1575,81 @@ try {
   record(21, 'Sign-in page → home: past issues, reminders, create, send', false, String(e && e.stack || e));
 }
 
+// ============================================================= CHECK 22
+// Arrange: each tile's size can be changed (Small / Standard / Wide / Full
+// width), by keyboard too; the preview follows; the choice survives a refresh.
+try {
+  const notes = {};
+  const page = await newPage({ width: 1280 });
+  await page.goto(ORIGIN + '/index.html?demo=1', { waitUntil: 'networkidle0' });
+  await waitStep(page, 3);
+  const selects = await page.$$eval('#arrange-list select[id^="size-"]', (els) => els.map((e) => ({ id: e.id, value: e.value, label: e.labels[0] && e.labels[0].textContent })));
+  const incs = await page.$$eval('#arrange-list input[id^="inc-"]', (els) => els.length);
+  notes.onePerItem = selects.length === incs && selects.every((s) => /^Size/.test(s.label));
+  notes.defaults = selects.every((s) => s.value === 'standard');
+  // Featuring an item makes it wide by default
+  const k0 = selects[0].id.slice(5);
+  const k1 = selects[1].id.slice(5);
+  const k2 = selects[2].id.slice(5);
+  await page.click('#feat-' + k0);
+  notes.featuredWide = await page.$eval('#size-' + k0, (e) => e.value === 'wide');
+  // Keyboard: focus the second item's size and pick "Full width"
+  await page.focus('#size-' + k1);
+  await page.keyboard.press('End');
+  await sleep(200);
+  notes.keyboard = await page.evaluate((id) => document.activeElement.id === id && document.activeElement.value === 'full', 'size-' + k1);
+  await page.select('#size-' + k2, 'small');
+  await page.select('#size-' + k0, 'standard');
+  await sleep(300);
+  const widths = async (sel) => page.evaluate((sel) => {
+    const root = document.querySelector(sel).shadowRoot;
+    const grid = root.querySelector('.n350-grid');
+    const cs = getComputedStyle(grid);
+    const inner = grid.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return { inner, tiles: [...root.querySelectorAll('.n350-tile')].map((t) => ({ cls: t.className, w: t.getBoundingClientRect().width })) };
+  }, sel);
+  await page.click('.nb-step[data-step="4"]');
+  await waitStep(page, 4);
+  const w = await widths('#preview-final');
+  const find = (size) => w.tiles.find((t) => t.cls.includes('n350-size-' + size));
+  const std = find('standard'), full = find('full'), small = find('small');
+  notes.preview = !!(std && full && small) && Math.abs(full.w - w.inner) < 2 && full.w > std.w * 2.5 && Math.abs(small.w - std.w) < 2;
+  notes.featuredSmaller = /n350-tile--featured/.test(w.tiles[0].cls) && /n350-size-standard/.test(w.tiles[0].cls) && Math.abs(w.tiles[0].w - std.w) < 2;
+  // Wide spans two of three columns
+  await page.click('.nb-step[data-step="3"]');
+  await waitStep(page, 3);
+  await page.select('#size-' + k0, 'wide');
+  await page.click('.nb-step[data-step="4"]');
+  await waitStep(page, 4);
+  const w2 = await widths('#preview-final');
+  const wide = w2.tiles.find((t) => t.cls.includes('n350-size-wide'));
+  const std2 = w2.tiles.find((t) => t.cls.includes('n350-size-standard'));
+  notes.wide = !!(wide && std2) && wide.w > std2.w * 1.8 && wide.w < w2.inner - 10;
+  // Phone width: one column, nothing scrolls sideways
+  await page.setViewport({ width: 375, height: 800 });
+  await sleep(300);
+  notes.phone = (await noHorizontalScroll(page)).ok;
+  await page.setViewport({ width: 1280, height: 900 });
+  // The published fragment carries the sizes
+  notes.fragment = await page.evaluate(() => /n350-size-full/.test(document.querySelector('#preview-final').shadowRoot.innerHTML));
+  // Refresh keeps the sizes
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.click('.nb-step[data-step="3"]');
+  await waitStep(page, 3);
+  notes.kept = await page.evaluate((ids) => ids.map((id) => document.getElementById(id).value).join(','), ['size-' + k0, 'size-' + k1, 'size-' + k2]) === 'wide,full,small';
+  // Left-out items can't be resized
+  await page.click('#inc-' + k2);
+  notes.excludedDisabled = await page.$eval('#size-' + k2, (e) => e.disabled);
+  await page.screenshot({ path: path.join(out, 'arrange-sizes.png'), fullPage: true });
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(22, 'Arrange: tile sizes adjustable, previewed, kept', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + ' :: ' + JSON.stringify({ selects, w: w.tiles.slice(0, 4), inner: w.inner }).slice(0, 600) + '; ' : '') +
+    `${selects.length} size pickers; full width ${Math.round(full ? full.w : 0)}px of ${Math.round(w.inner)}px, standard ${Math.round(std ? std.w : 0)}px, wide ${Math.round(wide ? wide.w : 0)}px; kept after refresh; screenshot arrange-sizes.png`);
+  await page.browserContext().close();
+} catch (e) {
+  record(22, 'Arrange: tile sizes adjustable, previewed, kept', false, String(e && e.stack || e));
+}
+
 await browser.close();
 server.close();
 results.sort((a, b) => a.n - b.n);

@@ -770,6 +770,29 @@ main.nb-wrap {
   accent-color: var(--nb-ocean);
 }
 
+.nb-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-weight: 700;
+}
+
+.nb-select {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 2px solid var(--nb-ink, #000);
+  border-radius: 8px;
+  background: var(--nb-paper);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.nb-select:disabled {
+  opacity: 0.6;
+}
+
 .nb-item-controls .nb-move {
   margin-left: auto;
 }
