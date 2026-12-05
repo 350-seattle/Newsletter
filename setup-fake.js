@@ -91,7 +91,7 @@
       { title: 'Sample (not public): December 2026', url: 'https://example.org/?p=12', date: '2026-12-02', status: 'draft', slug: 'sample-dec-26-newsletter', sample: true }
     ];
     s.reminders.log = [
-      { when: '2026-11-06 9:00 AM', kind: 'first', team: 'Civic Action Team', result: 'sent', by: 'automatic' }
+      { when: '2026-11-06 9:00 AM', kind: 'first', team: 'Civic Action Team', result: 'sent', by: 'automatic', issue: 'November 2026' }
     ];
     return s;
   }
@@ -264,12 +264,12 @@
           plan2.recipients.forEach(function (rcp) {
             if ((options.failTeams || []).indexOf(rcp.team) !== -1) {
               failed.push({ team: rcp.team, error: 'The email service refused this message.' });
-              st.reminders.log.push({ when: now(), kind: k, team: rcp.team, result: 'failed', by: 'you' });
+              st.reminders.log.push({ when: now(), kind: k, team: rcp.team, result: 'failed', by: 'you', issue: st.settings.issueTitle });
               return;
             }
             sent.push(rcp);
             st.reminders.quotaLeft -= rcp.emails.length;
-            st.reminders.log.push({ when: now(), kind: k, team: rcp.team, result: 'sent', by: 'you' });
+            st.reminders.log.push({ when: now(), kind: k, team: rcp.team, result: 'sent', by: 'you', issue: st.settings.issueTitle });
           });
           sentKinds[key] = now().slice(0, 10);
           return { ok: true, sent: sent, skipped: plan2.skipped, failed: failed,

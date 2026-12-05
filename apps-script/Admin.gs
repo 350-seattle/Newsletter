@@ -6,7 +6,9 @@
  *   Lists tab     Category (the news board's sections, one per row)
  *   Settings tab  Setting | Value | Notes   (rows found by their name)
  *   the linked Form (Team Name and Category dropdowns, open/closed)
- *   Reminder Log  added the first time a reminder is sent (no emails in it)
+ *   Reminder Log  When | Reminder | Team | Result | How | Issue: one row per
+ *                 team for every reminder ever sent, kept forever (rows are
+ *                 only ever added, never changed or removed; no emails in it)
  *
  * Needs Api.gs (sign-in check, helpers) and Setup.gs (builds the tabs and
  * the Form) in the same Apps Script project.
@@ -31,6 +33,7 @@ var ADMIN = {
   LISTS_TAB: 'Lists',
   SETTINGS_TAB: 'Settings',
   LOG_TAB: 'Reminder Log',
+  LOG_COLS: ['When', 'Reminder', 'Team', 'Result', 'How', 'Issue'],
   NEEDED_TABS: ['Teams', 'Settings', 'Lists'],
   TEAM_COLS: ['Team Name', 'Lead Name', 'Lead Email', 'Active'],
   SETTINGS: {
@@ -94,7 +97,7 @@ function adminHome_() {
     ok: true,
     current: { title: settings.issueTitle, slug: settings.issueSlug, deadline: settings.deadline, issueOpens: settings.issueOpens },
     issues: [],
-    reminders: { automatic: hasTrigger_(), nextRun: nextRun_(ss, settings), log: readLog_(ss, 500).reverse() }
+    reminders: { automatic: hasTrigger_(), nextRun: nextRun_(ss, settings), log: readLog_(ss).reverse() }
   };
   try {
     out.issues = listIssues_();
@@ -121,7 +124,7 @@ function adminState_() {
       automatic: hasTrigger_(),
       nextRun: nextRun_(ss, settings),
       quotaLeft: quotaLeft_(),
-      log: readLog_(ss)
+      log: readLog_(ss, 20)
     }
   };
 }
@@ -554,10 +557,10 @@ function adminSendReminders_(kind, force, by) {
       if (replyTo) msg.replyTo = replyTo;
       MailApp.sendEmail(msg);
       sent.push({ team: r.team, emails: r.emails });
-      logReminder_(ss, kind, r.team, 'sent', by);
+      logReminder_(ss, kind, r.team, 'sent', by, settings.issueTitle);
     } catch (err) {
       failed.push({ team: r.team, error: 'The email couldn\'t be sent.' });
-      logReminder_(ss, kind, r.team, 'failed', by);
+      logReminder_(ss, kind, r.team, 'failed', by, settings.issueTitle);
     }
   });
   props.setProperty(key, Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd'));
@@ -636,24 +639,44 @@ function runAutomaticReminders() {
   });
 }
 
-/* ---------------- Reminder log (team names only, never emails) ---------------- */
-function logReminder_(ss, kind, team, result, by) {
+/* ---------------- Reminder log (team names only, never emails) ----------------
+ * Every reminder is saved for good: one row per team, only ever appended.
+ * The tab is protected with a warning, so anyone editing it by hand in the
+ * Sheet is asked to confirm first. Logs made before the Issue column existed
+ * still read fine (their Issue is blank). */
+function logSheet_(ss) {
   var sh = ss.getSheetByName(ADMIN.LOG_TAB);
   if (!sh) {
     sh = ss.insertSheet(ADMIN.LOG_TAB, ss.getNumSheets());
-    sh.getRange(1, 1, 1, 5).setValues([['When', 'Kind', 'Team', 'Result', 'By']]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
-  sh.appendRow([Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd h:mm a'), kind, team, result, by]);
+  var head = sh.getRange(1, 1, 1, ADMIN.LOG_COLS.length);
+  var have = head.getValues()[0];
+  if (have.join('|') !== ADMIN.LOG_COLS.join('|')) head.setValues([ADMIN.LOG_COLS]).setFontWeight('bold');
+  try {
+    if (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).length === 0) {
+      sh.protect().setDescription('Reminder history: every reminder sent. Please do not edit or delete rows.').setWarningOnly(true);
+    }
+  } catch (e) { /* protection is a nice-to-have; the log is still written */ }
+  return sh;
 }
 
+function logReminder_(ss, kind, team, result, by, issue) {
+  var sh = logSheet_(ss);
+  sh.appendRow([Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd h:mm a'), kind, team, result, by, issue || '']);
+}
+
+// All saved reminders, oldest first (or only the last `limit` of them).
 function readLog_(ss, limit) {
   var sh = ss.getSheetByName(ADMIN.LOG_TAB);
   if (!sh || sh.getLastRow() < 2) return [];
-  var n = Math.min(sh.getLastRow() - 1, limit || 20);
-  return sh.getRange(sh.getLastRow() - n + 1, 1, n, 5).getValues().map(function (r) {
+  var total = sh.getLastRow() - 1;
+  var n = limit ? Math.min(total, limit) : total;
+  return sh.getRange(sh.getLastRow() - n + 1, 1, n, ADMIN.LOG_COLS.length).getValues().filter(function (r) {
+    return cellText_(r[0]) || cellText_(r[2]);
+  }).map(function (r) {
     return { when: cellText_(r[0]), kind: cellText_(r[1]), team: cellText_(r[2]), result: cellText_(r[3]),
-      by: cellText_(r[4]) === 'automatic' ? 'automatic' : 'you' };
+      by: cellText_(r[4]) === 'automatic' ? 'automatic' : 'you', issue: cellText_(r[5]) };
   });
 }
 

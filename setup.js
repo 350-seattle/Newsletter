@@ -705,13 +705,14 @@
       }
 
       live.appendChild(el('h3', { className: 'nb-h3', text: 'Recent reminders' }));
+      live.appendChild(el('p', { className: 'nb-help', text: 'The latest 20. Every reminder ever sent is saved in the Reminder Log tab of the Sheet and listed on the home page.' }));
       var log = (rem.log || []).slice(-20).reverse();
       if (!log.length) live.appendChild(el('p', { className: 'nb-help', text: 'No reminders sent yet.' }));
       else {
         var lb = el('tbody');
         log.forEach(function (l) {
           lb.appendChild(el('tr', {}, [
-            el('td', { text: l.when }), el('td', { text: l.kind === 'final' ? 'Final' : (l.kind === 'test' ? 'Test' : 'First') }),
+            el('td', { text: l.when }), el('td', { text: l.issue || '' }), el('td', { text: l.kind === 'final' ? 'Final' : (l.kind === 'test' ? 'Test' : 'First') }),
             el('td', { text: l.team || '' }), el('td', { text: l.result === 'sent' ? 'Sent' : (l.result === 'failed' ? 'Failed' : String(l.result || '')) }),
             el('td', { text: l.by === 'automatic' ? 'Automatic' : 'By hand' })
           ]));
@@ -719,7 +720,7 @@
         live.appendChild(el('div', { className: 'nb-table-wrap', role: 'region', tabindex: '0', 'aria-label': 'Recent reminders table' }, [
           el('table', { className: 'nb-table' }, [
             el('caption', { className: 'nb-sr', text: 'The last 20 reminders' }),
-            el('thead', {}, [el('tr', {}, [el('th', { scope: 'col', text: 'When' }), el('th', { scope: 'col', text: 'Reminder' }),
+            el('thead', {}, [el('tr', {}, [el('th', { scope: 'col', text: 'When' }), el('th', { scope: 'col', text: 'Issue' }), el('th', { scope: 'col', text: 'Reminder' }),
               el('th', { scope: 'col', text: 'Team' }), el('th', { scope: 'col', text: 'Result' }), el('th', { scope: 'col', text: 'Sent' })])]),
             lb
           ])

@@ -27,7 +27,8 @@ After signing in you land on the home page (you can come back to it any time wit
 - **Issues**: every issue on the website (the **Newsletters** category in WordPress), newest first, with its date and whether it's **Live**, a **Draft**, **Scheduled** or a **Sample draft**. Each title opens the issue in a new tab. Above the list, the issue teams are sending updates for now, and its deadline.
   - **Create a new issue** opens the four newsletter steps below, starting at the Sheet. If an issue is in progress in this tab, **Continue** takes you back to it, and **Create a new issue** asks first before clearing it (nothing already published changes).
 - **Reminders**: every reminder email sent, newest first, one row per team (when, first or final, the team, sent or failed, by hand or automatic), and whether automatic reminders are on and when the next one goes out. No email addresses are shown.
-  - **Send a reminder** opens Setup and reminders at its Reminders part, where you preview and send. **Teams, Form and settings** opens the rest of Setup.
+  - **Setup and reminders** opens the Setup page: teams, the Form, settings, and sending reminders.
+  - Every reminder is saved for good in the Sheet's **Reminder Log** tab (When, Reminder, Team, Result, How, Issue). Rows are only ever added; the tab is protected, so anyone editing it by hand gets a warning first. The home page lists all of them; Setup shows the latest 20.
 - **Sign out** at the bottom.
 
 ## The four newsletter steps

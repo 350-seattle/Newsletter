@@ -42,6 +42,8 @@ class Sheet {
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   getDataRange() { return this.getRange(1, 1, this.getLastRow(), this.getLastColumn()); }
   appendRow(v) { const r = this.getLastRow() + 1; v.forEach((x, j) => this.set(r, j + 1, x)); }
+  getProtections() { return this.protections || []; }
+  protect() { const pr = { warningOnly: false, setDescription() { return pr; }, setWarningOnly(w) { pr.warningOnly = w; return pr; } }; (this.protections = this.protections || []).push(pr); return pr; }
   setFrozenRows() {} setColumnWidth() {} setRowHeight() {} setHiddenGridlines() {}
 }
 
@@ -109,7 +111,7 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
       getDocumentProperties: () => ({ getProperty: () => null, setProperty() {} })
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    SpreadsheetApp: { openById: () => ss, getActive: () => ss, flush() {} },
+    SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET' }, openById: () => ss, getActive: () => ss, flush() {} },
     FormApp: { ItemType: { LIST: 'LIST' }, openByUrl: () => form, openById: () => form },
     MailApp: { sendEmail: (m) => { mail.push(m); }, getRemainingDailyQuota: () => quota - mail.length },
     ScriptApp: {
@@ -303,6 +305,7 @@ test('home lists past issues from the website and every reminder sent', () => {
   assert.match(b.wpCalls[0], /categories=16&status=publish,draft/);
   assert.equal(h.reminders.log.length, 3, 'two first reminders and one final');
   assert.equal(h.reminders.log[0].kind, 'final', 'newest first');
+  assert.equal(h.reminders.log[0].issue, 'December 2026', 'each reminder records its issue');
   assert.ok(!JSON.stringify(h).includes('@'), 'no email addresses on the home page');
 });
 
@@ -313,4 +316,21 @@ test('home still loads when the website is down', () => {
   assert.equal(h.ok, true);
   assert.deepEqual(h.issues, []);
   assert.match(h.issuesError, /website had a problem/);
+});
+
+test('every reminder is kept: the log only grows, keeps old rows, and is protected', () => {
+  const b = backend();
+  // A log from before the Issue column existed
+  b.ss.insertSheet('Reminder Log').rows = [['When', 'Kind', 'Team', 'Result', 'By'], ['2026-10-01 9:00 AM', 'first', 'Old Team', 'sent', 'automatic']];
+  for (let i = 0; i < 30; i++) b.sandbox.logReminder_(b.ss, 'first', 'Team ' + i, 'sent', 'you', 'December 2026');
+  const log = b.tab('Reminder Log');
+  assert.deepEqual(log.rows[0], ['When', 'Reminder', 'Team', 'Result', 'How', 'Issue']);
+  assert.equal(log.rows.length, 32, 'nothing removed');
+  assert.equal(log.rows[1][2], 'Old Team', 'old rows kept as they were');
+  assert.equal(log.getProtections().length, 1);
+  assert.equal(log.getProtections()[0].warningOnly, true, 'editing by hand asks first');
+  const h = b.post('home');
+  assert.equal(h.reminders.log.length, 31, 'the home page shows every reminder, not just recent ones');
+  assert.deepEqual([h.reminders.log[30].team, h.reminders.log[30].issue], ['Old Team', '']);
+  assert.equal(b.post('adminState').reminders.log.length, 20, 'Setup shows the latest 20');
 });

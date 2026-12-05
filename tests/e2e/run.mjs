@@ -1480,7 +1480,7 @@ try {
 try {
   const notes = {};
   const state = SetupFake.sampleState(ADMIN_EMAIL);
-  state.reminders.log.push({ when: '2026-12-06 9:00 AM', kind: 'final', team: 'Art Builds', result: 'failed', by: 'you' });
+  state.reminders.log.push({ when: '2026-12-06 9:00 AM', kind: 'final', team: 'Art Builds', result: 'failed', by: 'you', issue: 'December 2026' });
   const fake = SetupFake.create({ state });
   const page = await newPage({ width: 1280, mock: setupMock(fake) });
   // Opening the home address signed out shows the sign-in page, with no steps bar.
@@ -1502,7 +1502,9 @@ try {
   }));
   notes.issues = home.issues.length === 3 && /November 2026.*Nov 6, 2026.*Live/.test(home.issues[0]) && /Sample draft/.test(home.issues[2]);
   notes.linksNewTab = home.links.every(([href, target, rel]) => /^https:/.test(href) && target === '_blank' && /noopener/.test(rel));
-  notes.reminders = home.reminders.length === 2 && /Final.*Art Builds.*Failed/.test(home.reminders[0]) && /First.*Civic Action Team.*Sent.*Automatic/.test(home.reminders[1]);
+  notes.reminders = home.reminders.length === 2 && /December 2026.*Final.*Art Builds.*Failed/.test(home.reminders[0]) && /November 2026.*First.*Civic Action Team.*Sent.*Automatic/.test(home.reminders[1]);
+  notes.oneSetupButton = await page.evaluate(() => !document.getElementById('home-send-reminder') &&
+    document.querySelectorAll('#home-reminders .nb-btn').length === 1 && document.getElementById('home-setup').textContent === 'Setup and reminders');
   notes.current = /December 2026, due Dec 11, 2026/.test(home.current);
   notes.noEmails = !/@/.test(home.text);
   notes.headerLinks = await page.evaluate(() => document.getElementById('home-link').hidden && !document.getElementById('setup-link').hidden);
@@ -1517,7 +1519,7 @@ try {
     if (f.id) seen.add(f.id);
     if (f.id === 'home-signout') break;
   }
-  notes.keyboard = ['home-new-issue', 'home-send-reminder', 'home-setup', 'home-signout'].every((id) => seen.has(id)) && invisible.length === 0;
+  notes.keyboard = ['home-new-issue', 'home-setup', 'home-signout'].every((id) => seen.has(id)) && invisible.length === 0;
   // Lighthouse
   const snap = await snapshot(page, { config: { extends: 'lighthouse:default', settings: { onlyCategories: ['accessibility'] } }, flags: { onlyCategories: ['accessibility'], output: 'json', logLevel: 'error' } });
   const score = Math.round(snap.lhr.categories.accessibility.score * 100);
@@ -1531,9 +1533,9 @@ try {
   await page.screenshot({ path: path.join(out, 'home-375.png'), fullPage: true });
   await page.setViewport({ width: 1280, height: 900 });
   await page.screenshot({ path: path.join(out, 'home-1280.png'), fullPage: true });
-  // Send a reminder → Setup, at the Reminders section
-  await page.click('#home-send-reminder');
-  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'sec-reminders-title', { timeout: 10000 });
+  // Setup and reminders → the Setup page
+  await page.click('#home-setup');
+  await page.waitForFunction(() => !document.getElementById('setup-page').hidden && document.getElementById('sec-reminders-title'), { timeout: 10000 });
   notes.sendReminder = true;
   // Home again from the header, then Create a new issue → Review in the Sheet (shown as step 1 of 4)
   await page.click('#home-link');

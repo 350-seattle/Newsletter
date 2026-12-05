@@ -137,10 +137,11 @@
         c.appendChild(el('p', { text: 'No reminders have been sent yet.' }));
         return;
       }
-      c.appendChild(el('p', { className: 'nb-help', text: log.length + ' sent, newest first. One row per team.' }));
+      c.appendChild(el('p', { className: 'nb-help', text: log.length + ' sent, newest first. One row per team. Every reminder is saved in the Reminder Log tab of the Sheet.' }));
       var rows = log.map(function (l) {
         return el('tr', {}, [
           el('td', { text: l.when || '' }),
+          el('td', { text: l.issue || '' }),
           el('td', { text: l.kind === 'final' ? 'Final' : 'First' }),
           el('td', { text: l.team || '' }),
           el('td', { text: l.result === 'sent' ? 'Sent' : (l.result === 'failed' ? 'Failed' : String(l.result || '')) }),
@@ -149,7 +150,7 @@
       });
       c.appendChild(el('div', { className: 'nb-table-wrap nb-home-scroll', role: 'region', tabindex: '0', 'aria-label': 'Reminders sent table' }, [
         el('table', { className: 'nb-table' }, [
-          el('thead', {}, [el('tr', {}, ['When', 'Reminder', 'Team', 'Result', 'How'].map(function (h) { return el('th', { scope: 'col', text: h }); }))]),
+          el('thead', {}, [el('tr', {}, ['When', 'Issue', 'Reminder', 'Team', 'Result', 'How'].map(function (h) { return el('th', { scope: 'col', text: h }); }))]),
           el('tbody', {}, rows)
         ])
       ]));

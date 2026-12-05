@@ -202,3 +202,11 @@ Owner: "Create a sign in page that leads to a landing page where all past issues
 - [x] Backend: Admin.gs `home` action; Wordpress.gs `listIssues_` (status publish,draft,pending,private,future; per_page 100). A website error comes back as issuesError and the rest still loads.
 - [x] Tests: unit (admin-gs home + website-down; safety: home.js) and browser check 21 (sign-in -> home, keyboard, Lighthouse 100, phone width, new/continue/sign out); checks 4, 5, 8, 11, 19 follow the new flow. Fixed: link-buttons in the page body had link-coloured text (contrast).
 - [ ] Owner: re-paste Admin.gs and Wordpress.gs, deploy a New version.
+
+### Done: one Setup button on home; every reminder kept (2026-12-04)
+Owner: "have only one button and make sure that past reminders are saved"
+- [x] Home's Reminders card has one button, **Setup and reminders** (#setup). The old Send a reminder / Teams, Form and settings pair is gone (#setup-reminders still works as an address).
+- [x] Reminder Log tab: columns When | Reminder | Team | Result | How | Issue. Rows are only appended, never changed or trimmed. The header is fixed up on old logs (old rows keep a blank Issue). The tab gets a warning-only protection, so hand edits ask first.
+- [x] Home lists every row (the old 500 cap is gone); Setup shows the latest 20 and says where the rest are. Both tables show the Issue.
+- [x] Tests: unit 80/80 (new: log only grows, old rows kept, protected, home shows all); browser 21/21.
+- [ ] Owner: re-paste Admin.gs, deploy a New version.
