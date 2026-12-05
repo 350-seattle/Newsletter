@@ -537,31 +537,57 @@
 }
 
 /* ---- Wider boards: more columns ---- */
+/* The grid has fine columns so each tile size is its own width:
+   two-across boards use 6 (Small 2, Standard 3, Wide and Full 6);
+   three-across boards use 12 (Small 3, Standard 4, Wide 8, Full 12).
+   A board of Standard tiles is 2 or 3 across, as before. */
 @container n350 (min-width: 30rem) {
   .n350-board .n350-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     padding: 20px;
     gap: 18px;
   }
 
+  .n350-board .n350-tile {
+    grid-column: span 3;
+  }
+
   .n350-board .n350-tile--featured,
-  .n350-board .n350-tile.n350-size-wide {
-    grid-column: span 2;
-  }
-
-  .n350-board .n350-tile.n350-size-small,
-  .n350-board .n350-tile.n350-size-standard {
-    grid-column: auto;
-  }
-
+  .n350-board .n350-tile.n350-size-wide,
   .n350-board .n350-tile.n350-size-full {
     grid-column: 1 / -1;
+  }
+
+  .n350-board .n350-tile.n350-size-standard {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-size-small {
+    grid-column: span 2;
   }
 }
 
 @container n350 (min-width: 34.5rem) {
   .n350-board .n350-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .n350-board .n350-tile,
+  .n350-board .n350-tile.n350-size-standard {
+    grid-column: span 4;
+  }
+
+  .n350-board .n350-tile--featured,
+  .n350-board .n350-tile.n350-size-wide {
+    grid-column: span 8;
+  }
+
+  .n350-board .n350-tile.n350-size-small {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-size-full {
+    grid-column: 1 / -1;
   }
 
   .n350-board .n350-card-head--image {

@@ -38,10 +38,10 @@ test('a featured tile can be made smaller', () => {
   assert.match(out[0], /n350-tile--featured .*n350-size-standard|n350-size-standard.*n350-tile--featured/);
 });
 
-test('the board CSS has a rule for every size, and wide/full span columns', () => {
+test('the board CSS gives every size its own width', () => {
   N350.SIZES.forEach((s) => assert.ok(css.includes('.n350-size-' + s), s));
-  assert.match(css, /\.n350-tile\.n350-size-wide\s*\{\s*grid-column: span 2;/);
+  assert.match(css, /repeat\(12, minmax\(0, 1fr\)\)/);
+  assert.match(css, /\.n350-tile\.n350-size-small\s*\{\s*grid-column: span 3;/);
+  assert.match(css, /\.n350-tile\.n350-size-wide\s*\{\s*grid-column: span 8;/);
   assert.match(css, /\.n350-tile\.n350-size-full\s*\{\s*grid-column: 1 \/ -1;/);
-  // Small and Standard undo the featured tile's two columns.
-  assert.match(css, /\.n350-tile\.n350-size-small,\s*\.n350-board \.n350-tile\.n350-size-standard\s*\{\s*grid-column: auto;/);
 });

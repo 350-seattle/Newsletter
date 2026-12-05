@@ -500,29 +500,51 @@
 
 @container n350 (min-width: 30rem) {
   .n350-board .n350-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     padding: 20px;
     gap: 18px;
   }
 
+  .n350-board .n350-tile {
+    grid-column: span 3;
+  }
+
   .n350-board .n350-tile--featured,
-  .n350-board .n350-tile.n350-size-wide {
-    grid-column: span 2;
-  }
-
-  .n350-board .n350-tile.n350-size-small,
-  .n350-board .n350-tile.n350-size-standard {
-    grid-column: auto;
-  }
-
+  .n350-board .n350-tile.n350-size-wide,
   .n350-board .n350-tile.n350-size-full {
     grid-column: 1 / -1;
+  }
+
+  .n350-board .n350-tile.n350-size-standard {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-size-small {
+    grid-column: span 2;
   }
 }
 
 @container n350 (min-width: 34.5rem) {
   .n350-board .n350-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .n350-board .n350-tile,
+  .n350-board .n350-tile.n350-size-standard {
+    grid-column: span 4;
+  }
+
+  .n350-board .n350-tile--featured,
+  .n350-board .n350-tile.n350-size-wide {
+    grid-column: span 8;
+  }
+
+  .n350-board .n350-tile.n350-size-small {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-size-full {
+    grid-column: 1 / -1;
   }
 
   .n350-board .n350-card-head--image {

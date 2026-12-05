@@ -510,7 +510,8 @@ try {
     await waitStep(page, 4);
     const cols = await page.evaluate(() => {
       const g = document.querySelector('#preview-final').shadowRoot.querySelector('.n350-grid');
-      return getComputedStyle(g).gridTemplateColumns.split(' ').length;
+      const t = [...g.querySelectorAll('.n350-tile')];
+      return t.filter((x) => Math.abs(x.getBoundingClientRect().top - t[0].getBoundingClientRect().top) < 2).length;
     });
     const want = width === 375 ? 1 : 3;
     if (cols !== want) { ok = false; notes.push(`${width}px: ${cols} board columns (expected ${want})`); }
@@ -1613,7 +1614,7 @@ try {
   const w = await widths('#preview-final');
   const find = (size) => w.tiles.find((t) => t.cls.includes('n350-size-' + size));
   const std = find('standard'), full = find('full'), small = find('small');
-  notes.preview = !!(std && full && small) && Math.abs(full.w - w.inner) < 2 && full.w > std.w * 2.5 && Math.abs(small.w - std.w) < 2;
+  notes.preview = !!(std && full && small) && Math.abs(full.w - w.inner) < 2 && full.w > std.w * 2.5 && small.w < std.w * 0.85;
   notes.featuredSmaller = /n350-tile--featured/.test(w.tiles[0].cls) && /n350-size-standard/.test(w.tiles[0].cls) && Math.abs(w.tiles[0].w - std.w) < 2;
   // Wide spans two of three columns
   await page.click('.nb-step[data-step="3"]');
