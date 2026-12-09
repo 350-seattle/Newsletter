@@ -47,7 +47,7 @@ function renderAll(raw) {
   return { out: N350.render(issue, items, OPTS), warnings: clean.warnings, items };
 }
 
-function assertSafeFragment(fragment) {
+function assertSafeFragment(fragment, allowed) {
   const lower = fragment.toLowerCase();
   assert.ok(!/<script/i.test(fragment), 'no <script> tags');
   assert.ok(!/<\/?(iframe|object|embed|form|input|button|meta|link|base)\b/i.test(fragment), 'no other active elements');
@@ -57,7 +57,7 @@ function assertSafeFragment(fragment) {
   assert.ok(!lower.includes('vbscript:'), 'no vbscript: URLs');
   assert.ok(!/(href|src)\s*=\s*"\s*data:/i.test(fragment), 'no data: URLs in links or images');
   const emails = fragment.match(/[A-Z0-9._%+'-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi) || [];
-  assert.deepEqual(emails.filter((e) => !/\.(png|jpe?g|gif|webp|svg)$/i.test(e)), [], 'no email addresses');
+  assert.deepEqual(emails.filter((e) => !/\.(png|jpe?g|gif|webp|svg)$/i.test(e) && !(allowed || []).includes(e)), [], 'no email addresses except ones teams wrote in their text');
   assert.ok(!/%40[a-z0-9-]+\.[a-z]{2,}/i.test(fragment), 'no URL-encoded email addresses');
 }
 
@@ -70,8 +70,9 @@ test('sample data board fragment is safe', () => {
 
 test('hostile data board fragment is safe', () => {
   const { out } = renderAll(hostileRaw);
-  assertSafeFragment(out.fragment);
-  assertSafeFragment(out.html);
+  const written = ['jane.doe@example.org', 'bob@example.com'];
+  assertSafeFragment(out.fragment, written);
+  assertSafeFragment(out.html, written);
 });
 
 test('fragment is one <style> block followed by the board div, no page wrapper', () => {
@@ -82,11 +83,12 @@ test('fragment is one <style> block followed by the board div, no page wrapper',
   assert.ok(out.fragment.trim().endsWith('</div>'));
 });
 
-test('email addresses are removed and reported', () => {
-  const { warnings, items } = renderAll(hostileRaw);
+test('addresses teams write in their text are kept; contact fields and links still lose them', () => {
+  const { warnings, items, out } = renderAll(hostileRaw);
   const json = JSON.stringify(items);
-  assert.ok(!json.includes('jane.doe@example.org'));
-  assert.ok(!json.includes('bob@example.com'));
+  assert.equal(items[0].summary, 'Write to jane.doe@example.org today', 'kept in the summary');
+  assert.match(items[0].blurb, /Contact: bob@example\.com or/, 'kept in the blurb');
+  assert.ok(out.html.includes('bob@example.com'), 'published on the board');
   assert.ok(!json.includes('lead@example.org'), 'unknown email field dropped');
   assert.ok(!json.includes('someone@example.org'));
   assert.ok(!('email' in items[0]) && !('contactEmail' in items[0]));
@@ -94,9 +96,10 @@ test('email addresses are removed and reported', () => {
   assert.equal(items[3].link, '', 'link containing an encoded email removed');
   assert.equal(items[2].image, 'https://example.org/photo@2x.png', 'file names with @ are not emails');
   const fields = warnings.map((w) => w.id + ':' + w.field);
-  for (const f of ['x1:summary', 'x1:blurb', 'x1:email', 'x1:contactEmail', 'x3:link', 'x4:link']) {
+  for (const f of ['x1:email', 'x1:contactEmail', 'x3:link', 'x4:link']) {
     assert.ok(fields.includes(f), 'warning for ' + f);
   }
+  assert.ok(!fields.includes('x1:summary') && !fields.includes('x1:blurb'), 'no warning for addresses teams wrote');
   assert.ok(!JSON.stringify(warnings).match(/@example\.(org|com)/), 'warnings never repeat the address');
 });
 
@@ -283,7 +286,7 @@ test('whole EveryAction email: a complete, safe email document', () => {
   assert.ok(!/<\s*img[^>]*\salt="[^"]*[<>][^"]*"/i.test(html), 'alt text has no raw angle brackets');
   assert.ok(!/javascript:/i.test(html), 'no javascript: URLs');
   const emails = (html.match(/[A-Z0-9._%+'-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi) || []).filter((e) => !/\.(png|jpe?g|gif)$/i.test(e));
-  assert.deepEqual(emails, [], 'no email addresses');
+  assert.deepEqual(emails.filter((e) => e !== 'jane.doe@example.org'), [], 'only the address a team wrote in its summary; none from the week summary or contact fields');
   assert.ok(html.includes('<strong>&lt;img src=x onerror=alert(1)&gt;Headline</strong>'), 'item text is escaped');
   const links = [...html.matchAll(/(href|src)="([^"]*)"/g)].map((m) => m[2]);
   links.forEach((u) => assert.match(u, /^https:\/\//, u));

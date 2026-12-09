@@ -125,7 +125,7 @@ Lead emails and lead names are shown on this page only. The builder never saves 
 | There is no weekly summary yet | Write one in step 3. Without it, the board and email skip the "In summary…" section. |
 | The weekly summary is more than 120 words | Try to keep it short; readers skim. |
 | The weekly summary contains a web address | Links there show as plain text and aren't tracked. Put the link on an item instead. |
-| An email address was removed | Someone put an address in a blurb. It was taken out automatically; check the wording still makes sense. |
+| An email address was removed | An address was in a place it should never be published: a contact or email column, a team or category name, or a link or picture address. It was taken out automatically. Email addresses that teams write in their headline, summary, blurb or picture description are kept and published, so readers can use them. |
 
 ### If something goes wrong
 The builder explains what happened in plain words and **never throws away your arrangement**. Common messages:

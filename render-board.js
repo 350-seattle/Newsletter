@@ -15,6 +15,12 @@
   'use strict';
 
   var TEXT_FIELDS = ['id', 'team', 'category', 'headline', 'summary', 'blurb', 'linkLabel', 'imageAlt'];
+  // What teams write for readers. An email address typed here is one the team
+  // wants people to use ("RSVP to events@..."), so it is kept and published.
+  // Everywhere else (team, category, id, links, picture addresses, and any
+  // contact/email column such as the Form's Contact Email) addresses are
+  // still removed.
+  var WRITTEN_FIELDS = ['headline', 'summary', 'blurb', 'linkLabel', 'imageAlt'];
   var URL_FIELDS = ['link', 'image'];
   var KNOWN_FIELDS = TEXT_FIELDS.concat(URL_FIELDS);
   var SUMMARY_MAX = 160;
@@ -189,6 +195,7 @@
       });
 
       TEXT_FIELDS.forEach(function (f) {
+        if (WRITTEN_FIELDS.indexOf(f) !== -1) return;
         if (containsEmail(item[f])) {
           item[f] = removeEmails(item[f]);
           warnings.push({ id: item.id, field: f, message: 'Removed an email address from the ' + f + ' of "' + label + '".' });

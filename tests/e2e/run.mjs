@@ -655,7 +655,8 @@ try {
   await page.click('#load-btn');
   await waitStep(page, 3);
   const emailWarnings = await page.$$eval('#messages .nb-msg--warning', (m) => m.map((x) => x.textContent));
-  const emailLeak = await page.evaluate(() => /team\.lead@|organizer@/.test(document.documentElement.outerHTML + sessionStorage.getItem('n350-arrangement')));
+  // The contact field never reaches the page; an address the team wrote in its blurb is kept.
+  const emailLeak = await page.evaluate(() => /team\.lead@/.test(document.documentElement.outerHTML + sessionStorage.getItem('n350-arrangement')));
 
   // arrange something distinctive
   await page.click('#down-0');
@@ -806,7 +807,7 @@ try {
     imageLinksToBoard: eh.includes('<a href="' + tag('preview-image') + '" target="_blank" style="display:block;text-decoration:none;"><img src="' + IMG + '"'),
     summaryAndItems: /In summary&hellip;/.test(eh) && (eh.match(/>Read more<\/a>/g) || []).length === emailReady.included,
     buttonLast: eh.includes('<a href="' + tag('newsletter-button') + '"') && eh.lastIndexOf('newsletter-button') > eh.lastIndexOf('Read more'),
-    noEmails: !/team\.lead@|organizer@/.test(eh)
+    noEmails: !/team\.lead@/.test(eh)
   };
   const emailFailed = Object.entries(emailChecks).filter(([, v]) => !v).map(([k]) => k);
   // Picture of the email for a visual check

@@ -248,3 +248,8 @@ Owner: test issue published Dec 3, deleted, then publishing again for a demo did
 - [x] Wordpress.gs clearTrashed_: before creating a new post, any Newsletters-category post in the Trash with the same address ("<slug>" or "<slug>__trashed") is deleted for good, so the new post keeps the exact address (no "-2"). Live posts, drafts, scheduled posts and other categories are never touched. If WordPress refuses the delete, publishing carries on (WordPress then adds "-2"). Logged as cleared-from-trash=N.
 - [x] Tests: unit 91/91 (fake WordPress now honours status/categories, supports delete, adds -2 to a taken address).
 - [ ] Owner: re-paste Wordpress.gs, deploy a New version.
+
+### Done: keep email addresses teams write in their blurbs (2026-12-09)
+Owner chose: keep addresses in blurb text ("If they are asking for emails their email is essentially public because of the size of the org").
+- [x] render-board sanitizeItems: addresses in headline, summary, blurb, link label and picture description are kept and published (no warning). Still removed: any contact/email column (the Form's Contact Email is never read anyway), team, category, id, link and picture addresses (and mailto: links), the volunteer's week summary, and server error text.
+- [x] Tests: render tests updated (written addresses kept; contact fields/links still removed); check 8 still proves the planted contact field never reaches the page. Unit 91/91, browser 24/24. README troubleshooting row updated.
