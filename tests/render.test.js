@@ -311,3 +311,17 @@ test('the email has a small note above the linked news board saying tiles open t
   const unlinked = N350.buildEmailHtml(sample.issue, clean, { boardUrl: null, imageUrl: 'https://example.org/board.png' }).html;
   assert.ok(!/Click any tile/.test(unlinked));
 });
+
+test('the EveryAction email has the required unsubscribe and address merge codes', () => {
+  const issue = { title: 'December 2026', slug: 'dec-26-newsletter' };
+  const opts = { boardUrl: 'https://350seattle.org/2026/12/06/dec-26-newsletter/', imageUrl: 'https://example.org/board.png' };
+  const r = N350.buildEmailHtml(issue, [], opts);
+  assert.match(r.html, /\{\{UnsubscribeLink\}\}/);
+  assert.match(r.html, /\{\{OrganizationAddress\}\}/);
+  const custom = N350.buildEmailHtml(issue, [], Object.assign({ footer: { unsubscribe: '{{Unsubscribe}}', address: '{{Org.Address}}' } }, opts));
+  assert.match(custom.html, /\{\{Unsubscribe\}\}/);
+  assert.match(custom.html, /\{\{Org\.Address\}\}/);
+  const bad = N350.buildEmailHtml(issue, [], Object.assign({ footer: { unsubscribe: '<a href="javascript:x">', address: 'Main St' } }, opts));
+  assert.doesNotMatch(bad.html, /javascript:|Main St/);
+  assert.match(bad.html, /\{\{UnsubscribeLink\}\}/);
+});

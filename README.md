@@ -73,7 +73,7 @@ Do these in order:
   3. Paste the uploaded image's web address (it starts with `https://`) into the box in E.
   4. Click **Copy email HTML** (or **Download email HTML**), and paste it into the email's HTML editor in EveryAction. **Preview the email** shows how it will look.
 
-  EveryAction adds its own footer and unsubscribe link. Every link carries tracking tags: the image `utm_content=preview-image`, the button `utm_content=newsletter-button`, and each **Read more** `utm_content=<team>-<item id>`.
+  The email ends with a small footer holding two EveryAction merge codes, `{{OrganizationAddress}}` and `{{UnsubscribeLink}}`. EveryAction requires both (CAN-SPAM) and fills them in when it sends. If EveryAction still says "Unsubscribe link is required" or "Organization Address merge field not detected", open the merge field menu in its email editor, copy the exact code it offers for that item, and put it in `config.js` under `EVERYACTION_FOOTER`. Every link carries tracking tags: the image `utm_content=preview-image`, the button `utm_content=newsletter-button`, and each **Read more** `utm_content=<team>-<item id>`.
 - **F. After the email goes out.** Once the EveryAction email has been sent, click **Mark these blurbs as sent** and confirm. The blurbs on this board are marked as sent in the Sheet, so they don't show up again in the next issue. They stay in the Sheet. The builder says how many were marked.
 
 The links include tracking tags (`utm_...`) so EveryAction and the website can show which items people clicked. Don't remove them.

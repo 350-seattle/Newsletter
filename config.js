@@ -26,6 +26,15 @@ window.N350_CONFIG = {
   // link: that makes the whole Sheet, emails included, public.
   SHEET_URL: 'https://docs.google.com/spreadsheets/d/1PRVrJyunVwsUHnhATthVVm0n0zze3J8ruy3k_uwh9Sc/edit?gid=0#gid=0',
 
+  // EveryAction merge codes for the email footer (required by EveryAction:
+  // an unsubscribe link and the organization's mailing address). If
+  // EveryAction still says one is missing, open its merge field menu in the
+  // email editor, copy the exact code (with the {{ }}), and paste it here.
+  EVERYACTION_FOOTER: {
+    unsubscribe: '{{UnsubscribeLink}}',
+    address: '{{OrganizationAddress}}'
+  },
+
   // Where the board's font files are hosted (this site's fonts/ folder).
   // Published boards load fonts from here, so it must be a full https
   // address. Blank = the fonts/ folder next to this page.

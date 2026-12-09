@@ -270,3 +270,10 @@ Owner: "Even after pasting and redeploying, the website does not clock the publi
 - [x] Step 4A choice: Publish now (default) / Save as a draft, saved with the arrangement; button and confirm text follow it; sent as "status". Wordpress.gs: the choice wins over WP_STATUS (which only applies when no choice is sent); a live issue is never turned back into a draft (refused with a plain message). Sample mode unchanged (always a private draft).
 - [x] Tests: unit 94/94; browser 26/26 (check 25 extended; new check 26).
 - [ ] Owner: re-paste Wordpress.gs and Api.gs, deploy a New version.
+
+### Done: EveryAction footer codes (2026-12-09)
+Owner: EveryAction refused the HTML email: "Unsubscribe link is required" and "Organization Address merge field not detected".
+- [x] render-board buildEmailHtml: footer below the email panel: "350 Seattle", {{OrganizationAddress}}, "Don't want these emails? {{UnsubscribeLink}}". Codes come from config.js EVERYACTION_FOOTER (only plain {{Code}} values accepted; anything else falls back to the default).
+- [x] {{UnsubscribeLink}} is from Bonterra's help center (Understanding Targeted Email). {{OrganizationAddress}} is unconfirmed: if EveryAction still complains, copy the exact code from its merge field menu into config.js.
+- [x] Tests: unit 95/95; browser 26/26.
+- [ ] Owner: confirm EveryAction accepts the email.

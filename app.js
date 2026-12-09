@@ -1599,7 +1599,8 @@
     return N350.buildEmailHtml(currentIssue(), items, {
       boardUrl: publishedLive() ? state.publishedUrl : null,
       imageUrl: state.emailImageUrl,
-      imageAlt: N350.previewAltText(state.issue, items)
+      imageAlt: N350.previewAltText(state.issue, items),
+      footer: CONFIG.EVERYACTION_FOOTER || {}
     });
   }
 

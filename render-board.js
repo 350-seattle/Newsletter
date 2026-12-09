@@ -593,11 +593,23 @@
    * Returns { html, missing, links: { image, button, items } }.
    * missing lists what's needed first: 'boardUrl' and/or 'imageUrl'.
    */
+  // EveryAction (CAN-SPAM) needs an unsubscribe link and the organization's
+  // mailing address in every email, as its own merge fields. Only a plain
+  // merge code like {{UnsubscribeLink}} is accepted; anything else falls
+  // back to the default.
+  var FOOTER_DEFAULTS = { unsubscribe: '{{UnsubscribeLink}}', address: '{{OrganizationAddress}}' };
+  function mergeCode(v, fallback) {
+    var s = String(v == null ? '' : v).trim();
+    return /^\{\{\s*[A-Za-z][A-Za-z0-9_.]*\s*\}\}$/.test(s) ? s : fallback;
+  }
+
   function buildEmailHtml(issue, items, opts) {
     opts = opts || {};
     issue = issue || {};
     var boardUrl = isHttpUrl(opts.boardUrl) ? String(opts.boardUrl) : null;
     var imageUrl = isHttpsUrl(opts.imageUrl) && !containsEmail(opts.imageUrl) ? String(opts.imageUrl) : null;
+    var f = opts.footer || {};
+    var footer = { unsubscribe: mergeCode(f.unsubscribe, FOOTER_DEFAULTS.unsubscribe), address: mergeCode(f.address, FOOTER_DEFAULTS.address) };
     var missing = [];
     if (!boardUrl) missing.push('boardUrl');
     if (!imageUrl) missing.push('imageUrl');
@@ -697,6 +709,12 @@
       // Button to the newsletter on the website
       (button ? '<tr><td class="n350e-pad" align="center" style="padding:16px 24px 36px;">\n' + button + '\n</td></tr>\n' : '') +
       '</table>\n' +
+      // Footer: mailing address and unsubscribe link (EveryAction fills these in)
+      '<table role="presentation" class="n350e-wrap" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;">\n' +
+      '<tr><td class="n350e-pad" align="center" style="padding:20px 24px 8px;font-family:' + FONT + ';font-size:13px;line-height:1.5;color:#4B4F5A;">\n' +
+      '<p style="margin:0 0 6px;">350 Seattle<br>' + footer.address + '</p>\n' +
+      '<p style="margin:0;">Don&rsquo;t want these emails? ' + footer.unsubscribe + '</p>\n' +
+      '</td></tr>\n</table>\n' +
       '</td></tr>\n</table>\n' +
       '</body>\n</html>\n';
 
