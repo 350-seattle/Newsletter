@@ -54,6 +54,7 @@
       maxStep: 1,
       publishedUrl: null,
       publishedStatus: null, // 'publish' or 'draft', from the website's reply
+      publishMode: 'publish', // the volunteer's choice: 'publish' (public now) or 'draft'
       emailImageUrl: ''      // where the volunteer uploaded the board image (for the email)
     };
   }
@@ -107,7 +108,7 @@
   // A draft is not public: its link only works for people signed in to
   // WordPress. A reply without a status counts as published.
   function isDraft(url, status) {
-    return status === 'draft' || /[?&]p=\d+/.test(String(url || ''));
+    return status === 'draft' || status === 'pending' || status === 'future' || status === 'private' || /[?&]p=\d+/.test(String(url || ''));
   }
 
   function publishedLive() {
@@ -221,6 +222,7 @@
       merged.maxStep = Math.min(Math.max(parseInt(s.maxStep, 10) || 1, merged.step), 5);
       merged.publishedUrl = s.publishedUrl && N350.isHttpUrl(s.publishedUrl) ? s.publishedUrl : null;
       merged.publishedStatus = merged.publishedUrl ? (isDraft(merged.publishedUrl, s.publishedStatus) ? 'draft' : 'publish') : null;
+      merged.publishMode = s.publishMode === 'draft' ? 'draft' : 'publish';
       merged.weekSummary = typeof s.weekSummary === 'string' ? N350.sanitizeIssue({ weekSummary: s.weekSummary }).issue.weekSummary : '';
       merged.weekSummaryEdited = !!s.weekSummaryEdited;
       merged.emailImageUrl = typeof s.emailImageUrl === 'string' && N350.isHttpsUrl(s.emailImageUrl) && !N350.containsEmail(s.emailImageUrl) ? s.emailImageUrl : '';
@@ -355,6 +357,7 @@
     });
     next.publishedUrl = prev.publishedUrl;
     next.publishedStatus = prev.publishedStatus;
+    next.publishMode = prev.publishMode === 'draft' ? 'draft' : 'publish';
     if (prev.weekSummaryEdited) {
       next.weekSummary = prev.weekSummary;
       next.weekSummaryEdited = true;
@@ -1149,9 +1152,13 @@
       note.textContent = 'Sends the board to the WordPress site as the post for ' + (state.issue.title || 'this issue') + '. You\'ll be asked to confirm first.';
     }
     $('#publish-signin-note').hidden = signedIn() || (state.demo && !samplePublishesForReal());
+    renderPublishMode();
 
     var draft = !!state.publishedUrl && state.publishedStatus === 'draft';
-    $('#found-box').hidden = !!state.publishedUrl || state.demo;
+    $('#found-box').hidden = publishedLive() || state.demo;
+    $('#found-note').textContent = draft
+      ? 'Published the draft in WordPress? Press Check the website and the builder picks up the public link (it also checks each time you open this step).'
+      : 'Already published this issue another way? The builder can look for it on the website, or you can paste its link.';
     if (state.publishedUrl) {
       $('#publish-result').hidden = false;
       $('#published-url').value = state.publishedUrl;
@@ -1178,6 +1185,33 @@
     renderEmailCard();
   }
 
+  // Publish now, or save as a draft. A live issue can't go back to a draft
+  // from here (that is done in WordPress). Sample mode is always a draft.
+  function publishMode() {
+    return state.publishMode === 'draft' && !publishedLive() ? 'draft' : 'publish';
+  }
+
+  function renderPublishMode() {
+    var box = $('#publish-mode');
+    box.hidden = !!state.demo;
+    var mode = publishMode();
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="publish-mode"]'), function (r) { r.checked = r.value === mode; });
+    $('#publish-mode-draft').disabled = publishedLive();
+    $('#publish-mode-live-note').hidden = !publishedLive();
+    var btn = $('#publish-btn');
+    if (btn.dataset.busy) return;
+    btn.textContent = state.demo ? 'Publish to website…'
+      : mode === 'draft' ? (state.publishedUrl ? 'Update the draft on the website…' : 'Save as a draft on the website…')
+      : (publishedLive() ? 'Update the website…' : 'Publish to website…');
+  }
+
+  function onPublishModeChange(e) {
+    if (!e.target || e.target.name !== 'publish-mode') return;
+    state.publishMode = e.target.value === 'draft' ? 'draft' : 'publish';
+    save();
+    renderPublishMode();
+  }
+
   function askToPublish() {
     var btn = $('#publish-btn');
     if (btn.getAttribute('aria-disabled') === 'true') {
@@ -1199,7 +1233,11 @@
       ? (samplePublishesForReal()
         ? 'This saves the sample board on the 350 website as a private draft called "' + sampleTitle() + '". It won\'t be public: only people signed in to WordPress can see it. Doing it again updates the same draft.'
         : 'This is sample mode, so nothing will actually be published. Continue to see what happens after publishing?')
-      : 'This puts "' + (state.issue.title || 'this issue') + '" (' + includedItems().length + ' items) on the 350 website. If this issue was published in the last 45 days, this updates it instead of making a second one.';
+      : publishMode() === 'draft'
+        ? 'This saves "' + (state.issue.title || 'this issue') + '" (' + includedItems().length + ' items) on the 350 website as a draft. It won\'t be public: only people signed in to WordPress can see it. Publish it in WordPress (or here) when it\'s ready.'
+        : 'This puts "' + (state.issue.title || 'this issue') + '" (' + includedItems().length + ' items) on the 350 website, public right away. If this issue was published in the last 45 days, this updates it instead of making a second one.';
+    $('#confirm-title').textContent = !state.demo && publishMode() === 'draft' ? 'Save as a draft on the website?' : 'Publish to the website?';
+    $('#confirm-yes').textContent = !state.demo && publishMode() === 'draft' ? 'Yes, save the draft' : 'Yes, publish';
     dialog.returnValue = '';
     dialog.showModal();
     $('#confirm-yes').focus();
@@ -1238,7 +1276,8 @@
       idToken: credential.idToken,
       slug: state.issue.slug,
       title: state.issue.title,
-      html: fragment
+      html: fragment,
+      status: publishMode()
     }).then(function (data) {
       if (typeof data.url !== 'string' || !N350.isHttpUrl(data.url)) throw new UserError(MSG.badShape);
       var draft = isDraft(data.url, data.status);
@@ -1266,12 +1305,13 @@
   // a pasted link. Runs by itself on entering this step when signed in.
   // ------------------------------------------------------------------
   var checkingSite = false;
-  function foundOnSite(url, status, how) {
+  function foundOnSite(url, status, how, quiet) {
     var draft = isDraft(url, status);
     state.publishedUrl = url;
     state.publishedStatus = draft ? 'draft' : 'publish';
     save();
     renderShare();
+    if (quiet) return;
     showMessage('success', (how === 'pasted' ? 'Using the link you pasted. ' : 'Found this issue on the website. ') +
       (draft ? 'It\'s a draft there, so the email\'s image link waits until it\'s published.'
         : 'Its link is below, and the image link for the email is ready in B. Publishing again updates the same post.'));
@@ -1279,7 +1319,7 @@
   }
 
   function checkWebsite(auto) {
-    if (state.demo || state.publishedUrl || !hasData() || checkingSite) return;
+    if (state.demo || publishedLive() || !hasData() || checkingSite) return;
     if (!signedIn()) {
       if (!auto) { showMessage('error', MSG.signInAgain); updateSignInUi(); }
       return;
@@ -1288,9 +1328,18 @@
     checkingSite = true;
     if (!auto) setBusy(btn, true, 'Checking…');
     callScript({ action: 'findIssue', idToken: credential.idToken, slug: state.issue.slug }).then(function (data) {
-      if (state.publishedUrl) return;
+      if (publishedLive()) return;
+      var wasDraft = !!state.publishedUrl;
       if (data.found === true && typeof data.url === 'string' && N350.isHttpUrl(data.url)) {
-        foundOnSite(data.url, data.status, 'found');
+        var stillDraft = isDraft(data.url, data.status);
+        if (stillDraft && wasDraft) {
+          foundOnSite(data.url, data.status, 'found', true);
+          if (!auto) showMessage('warning', 'The website still has this issue as a draft (' + (data.status || 'draft') + '). In WordPress, open the post and press Publish, then press Check the website again.');
+        } else {
+          foundOnSite(data.url, data.status, 'found');
+        }
+      } else if (wasDraft) {
+        if (!auto) showMessage('warning', 'Couldn\'t find a published post for "' + state.issue.slug + '" in Newsletters. If it went live under another address or category, paste its link below.');
       } else if (!auto) {
         showMessage('warning', 'This issue isn\'t on the website yet (looked for the address "' + state.issue.slug + '" in Newsletters). If you published it under another address, paste its link below.');
       }
@@ -1563,7 +1612,7 @@
     var reason = '';
     if (result.missing.indexOf('boardUrl') !== -1) {
       reason = state.publishedUrl && state.publishedStatus === 'draft'
-        ? 'The board is only a draft on the website, so the email can\'t link to it yet. Publish it first.'
+        ? 'The board is only a draft on the website, so the email can\'t link to it yet. Publish it in WordPress, then press Check the website in step 4A.'
         : 'Publish first. The email can be made once the board is published, because the image and button link to it.';
     } else if (result.missing.indexOf('imageUrl') !== -1) {
       reason = input.value.trim()
@@ -2140,6 +2189,11 @@
     $('#arrange-list').addEventListener('change', onArrangeChange);
     $('#publish-btn').addEventListener('click', askToPublish);
     $('#check-site-btn').addEventListener('click', function () { checkWebsite(false); });
+    $('#publish-mode').addEventListener('change', onPublishModeChange);
+    // Back from publishing in WordPress (another tab)? Look again.
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && state.step === 5 && !publishedLive()) checkWebsite(true);
+    });
     $('#manual-url-btn').addEventListener('click', useManualUrl);
     $('#manual-url').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); useManualUrl(); } });
     $('#confirm-dialog').addEventListener('close', onDialogClose);

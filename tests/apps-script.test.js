@@ -132,6 +132,24 @@ test('real publish is unchanged: uses WP_STATUS (publish or draft)', () => {
   assert.equal(testing.post({ action: 'publish', slug: 'dec-26-newsletter', title: 'December 2026', html: BOARD.html }).status, 'draft');
 });
 
+test('publish follows the builder choice (now or draft) over WP_STATUS', () => {
+  const pub = { action: 'publish', slug: 'dec-26-newsletter', title: 'December 2026', html: BOARD.html };
+  const a = backend({ props: { WP_STATUS: 'draft' } });
+  assert.equal(a.post(Object.assign({ status: 'publish' }, pub)).status, 'publish');
+  const b = backend();
+  assert.equal(b.post(Object.assign({ status: 'draft' }, pub)).status, 'draft');
+  // A saved draft then published from the builder goes live (same post).
+  const c = backend({ posts: [{ id: 50, slug: 'dec-26-newsletter', status: 'draft', categories: [16], link: 'https://350seattle.org/?p=50' }] });
+  const r = c.post(Object.assign({ status: 'publish' }, pub));
+  assert.deepEqual([r.ok, r.postId, writes(c.site)[0].payload.status], [true, 50, 'publish']);
+  // A live issue is never turned back into a draft.
+  const d = backend({ posts: [{ id: 51, slug: 'dec-26-newsletter', status: 'publish', categories: [16], link: 'https://350seattle.org/2026/12/09/dec-26-newsletter/', date_gmt: new Date().toISOString().slice(0, 19) }] });
+  const r2 = d.post(Object.assign({ status: 'draft' }, pub));
+  assert.equal(r2.ok, false);
+  assert.match(r2.error, /already live/);
+  assert.equal(writes(d.site).length, 0);
+});
+
 test('unknown requests are refused before anything is sent', () => {
   const { post, site } = backend();
   const r = post({ action: 'deleteEverything' });
@@ -182,4 +200,17 @@ test('findIssue looks up this issue on the website without changing anything', (
   assert.equal(post({ action: 'findIssue', slug: 'jan-27-newsletter' }).found, false);
   assert.equal(post({ action: 'findIssue', slug: 'Bad Slug!' }).ok, false);
   assert.ok(site.requests.every((q) => q.method === 'get'), 'read only');
+});
+
+test('findIssue prefers the published post over a leftover draft, including a "-2" address', () => {
+  const { post } = backend({ posts: [
+    { id: 91, slug: 'dec-26-newsletter', status: 'draft', categories: [16], link: 'https://350seattle.org/?p=91' },
+    { id: 92, slug: 'dec-26-newsletter-2', status: 'publish', categories: [16], link: 'https://350seattle.org/2026/12/09/dec-26-newsletter-2/' },
+    { id: 93, slug: 'dec-26-newsletter', status: 'publish', categories: [3], link: 'https://350seattle.org/2026/12/09/other/' }
+  ] });
+  const r = post({ action: 'findIssue', slug: 'dec-26-newsletter' });
+  assert.deepEqual([r.found, r.status, r.postId], [true, 'publish', 92]);
+  const { post: post2 } = backend({ posts: [{ id: 91, slug: 'dec-26-newsletter', status: 'draft', categories: [16], link: 'https://350seattle.org/?p=91' }] });
+  const d = post2({ action: 'findIssue', slug: 'dec-26-newsletter' });
+  assert.deepEqual([d.found, d.status], [true, 'draft']);
 });

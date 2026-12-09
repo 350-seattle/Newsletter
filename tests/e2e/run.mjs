@@ -1817,11 +1817,86 @@ try {
   notes.pasted = await p2.evaluate((u) => document.getElementById('published-url').value === u && document.getElementById('found-box').hidden &&
     JSON.parse(sessionStorage.getItem('n350-arrangement')).publishedUrl === u, LIVE);
   await p2.browserContext().close();
+  // 3. Draft first, then published in WordPress: the builder keeps checking
+  const DRAFT = 'https://350seattle.org/?p=91';
+  const ov = { findIssue: { ok: true, found: true, url: DRAFT, status: 'draft', postId: 91 } };
+  const p3 = await toPublishStep(ov);
+  await p3.waitForFunction(() => !document.getElementById('draft-badge').hidden, { timeout: 10000 });
+  notes.draftKeepsBox = await p3.evaluate(() => !document.getElementById('found-box').hidden && /Published the draft in WordPress/.test(document.getElementById('found-note').textContent) &&
+    document.getElementById('preview-link-row').hidden);
+  ov.findIssue = { ok: true, found: true, url: DRAFT, status: 'draft', postId: 91 };
+  await p3.click('#check-site-btn');
+  await p3.waitForFunction(() => /still has this issue as a draft/.test(document.getElementById('messages').textContent), { timeout: 10000 });
+  notes.stillDraftSaid = true;
+  ov.findIssue = { ok: true, found: true, url: LIVE, status: 'publish', postId: 91 };
+  await p3.click('.nb-step[data-step="3"]');
+  await waitStep(p3, 3);
+  await p3.click('.nb-step[data-step="5"]');
+  await waitStep(p3, 5);
+  await p3.waitForFunction((u) => document.getElementById('published-url').value === u, { timeout: 10000 }, LIVE);
+  notes.draftUpgradedOnReturn = await p3.evaluate(() => document.getElementById('draft-badge').hidden && document.getElementById('found-box').hidden &&
+    !document.getElementById('preview-link-row').hidden && JSON.parse(sessionStorage.getItem('n350-arrangement')).publishedStatus === 'publish');
+  await p3.browserContext().close();
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
   record(25, 'Published elsewhere: builder finds the issue on the website, or takes a pasted link', failed.length === 0,
-    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'found automatically on the publish step (email image link ready); pasted link used; links off the 350 site refused');
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'found automatically on the publish step (email image link ready); pasted link used; links off the 350 site refused; a draft keeps being checked and turns into the public link once published');
 } catch (e) {
   record(25, 'Published elsewhere: builder finds the issue on the website, or takes a pasted link', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 26
+// Publish now or save as a draft; a draft published in WordPress is picked
+// up when the volunteer comes back to the tab.
+try {
+  const notes = {};
+  const LIVE = 'https://350seattle.org/2026/12/09/dec-26-newsletter/';
+  const DRAFT = 'https://350seattle.org/?p=91';
+  const ov = { findIssue: { ok: true, found: false } };
+  const fake = SetupFake.create({ state: SetupFake.sampleState(ADMIN_EMAIL) });
+  const page = await newPage({ mock: setupMock(fake, ov) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => document.getElementById('home-new-issue'), { timeout: 10000 });
+  await page.click('#home-new-issue');
+  await waitStep(page, 2);
+  await page.click('#load-btn');
+  await waitStep(page, 3);
+  await page.click('.nb-step[data-step="5"]');
+  await waitStep(page, 5);
+  await sleep(600);
+  notes.defaultNow = await page.evaluate(() => !document.getElementById('publish-mode').hidden &&
+    document.querySelector('input[name="publish-mode"][value="publish"]').checked && /^Publish to website/.test(document.getElementById('publish-btn').textContent));
+  await page.click('input[name="publish-mode"][value="draft"]');
+  notes.draftLabel = await page.evaluate(() => /Save as a draft/.test(document.getElementById('publish-btn').textContent) &&
+    JSON.parse(sessionStorage.getItem('n350-arrangement')).publishMode === 'draft');
+  ov.publish = { ok: true, url: DRAFT, status: 'draft', postId: 91 };
+  await page.click('#publish-btn');
+  await page.waitForFunction(() => document.getElementById('confirm-dialog').open, { timeout: 5000 });
+  notes.draftDialog = await page.evaluate(() => /draft/i.test(document.getElementById('confirm-title').textContent) && /save the draft/i.test(document.getElementById('confirm-yes').textContent));
+  await page.click('#confirm-yes');
+  await page.waitForFunction(() => !document.getElementById('draft-badge').hidden, { timeout: 10000 });
+  notes.sentDraft = countOf(page, 'publish', (b) => b.status === 'draft') === 1;
+  notes.draftNoEmailLink = await page.evaluate(() => document.getElementById('preview-link-row').hidden && !document.getElementById('found-box').hidden);
+  // Published in WordPress in another tab, then back here
+  ov.findIssue = { ok: true, found: true, url: LIVE, status: 'publish', postId: 91 };
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction((u) => document.getElementById('published-url').value === u, { timeout: 10000 }, LIVE);
+  notes.pickedUpOnReturn = await page.evaluate(() => document.getElementById('draft-badge').hidden && !document.getElementById('preview-link-row').hidden &&
+    /Found this issue on the website/.test(document.getElementById('messages').textContent));
+  notes.liveLocksDraft = await page.evaluate(() => document.getElementById('publish-mode-draft').disabled && !document.getElementById('publish-mode-live-note').hidden &&
+    document.querySelector('input[name="publish-mode"][value="publish"]').checked && /Update the website/.test(document.getElementById('publish-btn').textContent));
+  ov.publish = { ok: true, url: LIVE, status: 'publish', postId: 91 };
+  await page.click('#publish-btn');
+  await page.waitForFunction(() => document.getElementById('confirm-dialog').open, { timeout: 5000 });
+  await page.click('#confirm-yes');
+  await page.waitForFunction(() => /Published!/.test(document.getElementById('messages').textContent), { timeout: 10000 });
+  notes.sentPublish = countOf(page, 'publish', (b) => b.status === 'publish') === 1;
+  await page.browserContext().close();
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(26, 'Publish now or save as a draft; a draft published in WordPress is picked up', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'default Publish now; draft choice kept, confirmed, sent as status draft (no email link); back on the tab: public link picked up, draft choice locked; update sent as publish');
+} catch (e) {
+  record(26, 'Publish now or save as a draft; a draft published in WordPress is picked up', false, String(e && e.stack || e));
 }
 
 await browser.close();

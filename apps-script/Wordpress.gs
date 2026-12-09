@@ -30,7 +30,9 @@
  *   WP_USER              the newsletter user's WordPress username
  *   WP_APP_PASSWORD      that user's application password (a secret)
  *   WP_CATEGORY_ID       optional: the Newsletters category ID (default 16)
- *   WP_STATUS            optional: "publish" (default) or "draft" while testing
+ *   WP_STATUS            optional: "publish" (default) or "draft". Only used when
+ *                        the builder does not say; the builder now always sends
+ *                        the volunteer's choice (Publish now / Save as a draft).
  *   WP_FEATURED_MEDIA_ID optional: ID of an image in the Media Library to use
  *                        as the featured image of every new issue
  * ------------------------------------------------------------------
@@ -70,7 +72,11 @@ function publishBoard_(body, user, draftOnly) {
   }
 
   var cfg = wpConfig_();
-  var status = draftOnly ? 'draft' : cfg.status;
+  // The builder says which one the volunteer chose: "publish" (public now)
+  // or "draft" (only people signed in to WordPress see it). That choice wins
+  // over WP_STATUS, which is only used when the request doesn't say.
+  var requested = body.status === 'draft' || body.status === 'publish' ? body.status : '';
+  var status = draftOnly ? 'draft' : (requested || cfg.status);
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
@@ -85,9 +91,12 @@ function publishBoard_(body, user, draftOnly) {
       if (draftOnly && existing.status === 'publish') {
         throw apiError_('A published post already uses the address "' + slug + '", so the sample was not saved.', false);
       }
+      if (!draftOnly && requested === 'draft' && existing.status === 'publish') {
+        throw apiError_('This issue is already live on the website, so it was not changed. Choose "Publish to website now" to update it, or switch it to Draft in WordPress to take it down.', false);
+      }
       assertCanUpdate_(existing, slug);
       var changes = { title: title, content: content };
-      // Never unpublish a live issue; a draft or scheduled one takes the configured status.
+      // Never unpublish a live issue; a draft or scheduled one takes the chosen status.
       if (existing.status !== 'publish') changes.status = status;
       post = wpRequest_(cfg, 'post', '/posts/' + existing.id, changes);
     } else {
@@ -118,8 +127,23 @@ function findIssue_(body) {
   if (!slug || slug.length > WP.MAX_SLUG_CHARS || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
     throw apiError_('The issue slug must be lowercase letters, numbers and hyphens only.', false);
   }
-  var post = findPost_(wpConfig_(), slug);
-  if (!post || typeof post.link !== 'string' || !/^https?:\/\//i.test(post.link)) return { ok: true, found: false };
+  // Also looks at "<slug>-2" and "<slug>-3" (WordPress adds these when the
+  // address is taken), and prefers a published post over a draft, so a
+  // leftover draft never hides the issue that went live.
+  var cfg = wpConfig_();
+  var slugs = [slug, slug + '-2', slug + '-3'];
+  var path = '/posts?slug=' + slugs.map(encodeURIComponent).join(',') +
+    '&categories=' + cfg.categoryId +
+    '&status=publish,draft,pending,private,future&context=edit&_fields=' + WP.POST_FIELDS;
+  var found = (wpRequest_(cfg, 'get', path) || []).filter(function (p) {
+    return p && slugs.indexOf(p.slug) !== -1 && typeof p.link === 'string' && /^https?:\/\//i.test(p.link);
+  });
+  if (!found.length) return { ok: true, found: false };
+  found.sort(function (a, b) {
+    var live = (b.status === 'publish' ? 1 : 0) - (a.status === 'publish' ? 1 : 0);
+    return live || slugs.indexOf(a.slug) - slugs.indexOf(b.slug);
+  });
+  var post = found[0];
   return { ok: true, found: true, url: post.link, status: post.status, postId: post.id };
 }
 

@@ -7,7 +7,7 @@
  *
  *   {"action":"items",   "idToken": "..."}
  *       -> {ok, issue:{title,slug,date,weekSummary?}, items:[...]}
- *   {"action":"publish", "idToken": "...", "slug": "...", "title": "...", "html": "..."}
+ *   {"action":"publish", "idToken": "...", "slug": "...", "title": "...", "html": "...", "status": "publish" or "draft"}
  *       -> {ok, url, postId, status}
  *   {"action":"publishDraft", "idToken": "...", "slug": "sample-...", "title": "...", "html": "..."}
  *       -> {ok, url, postId, status:"draft"}

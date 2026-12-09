@@ -261,3 +261,12 @@ Owner: "I published the newsletter on the site, but the builder did not update t
 - [x] app.js: on entering step 4 (signed in, not demo, not already known) the builder checks the website and, if found, shows the link, Draft label and email image link. "Check the website" button to check again; a paste-a-link box (https on 350seattle.org only) as a fallback.
 - [x] Tests: unit 92/92; browser 25/25 (new check 25: found automatically, pasted link used, links off the 350 site refused).
 - [ ] Owner: re-paste Wordpress.gs and Api.gs, deploy a New version.
+
+### Done: Publish now or Save as a draft; drafts published in WordPress are picked up (2026-12-09)
+Owner: "Even after pasting and redeploying, the website does not clock the published newseltter. The board is only a draft on the website..." and "Create an option to publish as a draft or straight to the website. And make sure that if the issue is published on wp that the builder picks this up."
+- [x] Cause: once the builder held a draft link it stopped checking the website and hid the check box, so publishing the draft in WordPress was never noticed.
+- [x] app.js: keeps checking until the website says published (on opening step 4, on coming back to the tab, and with Check the website); a still-draft reply says so. Pending, scheduled and private posts count as not public.
+- [x] Wordpress.gs findIssue_: prefers a published post over a leftover draft and also looks at "<slug>-2" and "<slug>-3".
+- [x] Step 4A choice: Publish now (default) / Save as a draft, saved with the arrangement; button and confirm text follow it; sent as "status". Wordpress.gs: the choice wins over WP_STATUS (which only applies when no choice is sent); a live issue is never turned back into a draft (refused with a plain message). Sample mode unchanged (always a private draft).
+- [x] Tests: unit 94/94; browser 26/26 (check 25 extended; new check 26).
+- [ ] Owner: re-paste Wordpress.gs and Api.gs, deploy a New version.

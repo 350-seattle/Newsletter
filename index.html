@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Newsletter Builder · 350 Seattle</title>
   <meta name="description" content="Turn approved newsletter blurbs into the 350 Seattle news board, check it, and publish it.">
-  <link rel="stylesheet" href="styles/app.css?v=2026-12-09e">
+  <link rel="stylesheet" href="styles/app.css?v=2026-12-09f">
   <style id="n350-fonts"></style>
 </head>
 <body class="nb-app">
@@ -144,6 +144,12 @@
           <h2 class="nb-h2" id="publish-title"><span class="nb-letter" aria-hidden="true">A</span> Publish to website</h2>
           <p class="nb-help" id="publish-note"></p>
           <p class="nb-help" id="publish-signin-note" hidden>You'll be asked to sign in with your 350 email first.</p>
+          <fieldset class="nb-mode" id="publish-mode">
+            <legend class="nb-label">How should it go on the website?</legend>
+            <label class="nb-mode-opt"><input type="radio" name="publish-mode" value="publish" checked> <span><strong>Publish now</strong>: public right away, and the email can link to it.</span></label>
+            <label class="nb-mode-opt"><input type="radio" name="publish-mode" value="draft" id="publish-mode-draft"> <span><strong>Save as a draft</strong>: only people signed in to WordPress can see it. Publish it in WordPress when it's ready; the builder notices.</span></label>
+            <p class="nb-help" id="publish-mode-live-note" hidden>This issue is already live, so it can't go back to a draft from here. To take it down, switch it to Draft in WordPress.</p>
+          </fieldset>
           <button type="button" class="nb-btn" id="publish-btn">Publish to website…</button>
           <div class="nb-found" id="found-box" hidden>
             <p class="nb-help" id="found-note">Already published this issue another way? The builder can look for it on the website, or you can paste its link.</p>
@@ -314,12 +320,12 @@
   <!-- Off-screen area used to draw the preview image -->
   <div id="png-stage" class="nb-png-stage" aria-hidden="true"></div>
 
-  <script src="config.js?v=2026-12-09e"></script>
-  <script src="render-board.js?v=2026-12-09e"></script>
+  <script src="config.js?v=2026-12-09f"></script>
+  <script src="render-board.js?v=2026-12-09f"></script>
   <script src="vendor/html-to-image-1.11.11.js"></script>
-  <script src="setup-helpers.js?v=2026-12-09e"></script>
-  <script src="setup.js?v=2026-12-09e"></script>
-  <script src="home.js?v=2026-12-09e"></script>
-  <script src="app.js?v=2026-12-09e"></script>
+  <script src="setup-helpers.js?v=2026-12-09f"></script>
+  <script src="setup.js?v=2026-12-09f"></script>
+  <script src="home.js?v=2026-12-09f"></script>
+  <script src="app.js?v=2026-12-09f"></script>
 </body>
 </html>
