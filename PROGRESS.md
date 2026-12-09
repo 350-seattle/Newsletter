@@ -242,3 +242,9 @@ Owner: "In addition to selecting standard sizes of tiles, allow them to be grown
 - [x] render-board: customSpan/customRatio (validated) -> classes n350-span-N, n350-custom-h and style="--n350-ratio: r". board.css: span rules inside both container queries; custom height for pictures and text tiles. Phones stay one column.
 - [x] Email (whole EveryAction email): "Click any tile on the news board to read this issue on our website." above the board picture, once the picture links to the published board. The website board itself is unchanged (tiles open in place there).
 - [x] Tests: unit 89/89; browser 24/24 (new check 24: drag bigger/smaller, keys, focus, Custom, refresh, reset, published, hidden when open).
+
+### Done: a deleted issue in the WordPress Trash no longer gets in the way (2026-12-09)
+Owner: test issue published Dec 3, deleted, then publishing again for a demo didn't work. "fix the trash issue"
+- [x] Wordpress.gs clearTrashed_: before creating a new post, any Newsletters-category post in the Trash with the same address ("<slug>" or "<slug>__trashed") is deleted for good, so the new post keeps the exact address (no "-2"). Live posts, drafts, scheduled posts and other categories are never touched. If WordPress refuses the delete, publishing carries on (WordPress then adds "-2"). Logged as cleared-from-trash=N.
+- [x] Tests: unit 91/91 (fake WordPress now honours status/categories, supports delete, adds -2 to a taken address).
+- [ ] Owner: re-paste Wordpress.gs, deploy a New version.

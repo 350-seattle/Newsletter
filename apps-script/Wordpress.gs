@@ -16,6 +16,12 @@
  * Uses WordPress's REST API with an application password that belongs to a
  * dedicated Editor-role user. The password lives only in Script Properties.
  *
+ * A deleted issue: WordPress keeps deleted posts in its Trash, where they
+ * can still hold the issue's address, so a new post would get
+ * "dec-26-newsletter-2". Before creating a post, any Newsletters post in the
+ * Trash with the same address is deleted for good (it was already deleted
+ * once by a person). Live posts, drafts and other categories are never touched.
+ *
  * The board is saved inside a "Custom HTML" block. That stops WordPress from
  * adding its own paragraph and line-break tags into the board's markup.
  *
@@ -85,6 +91,7 @@ function publishBoard_(body, user, draftOnly) {
       if (existing.status !== 'publish') changes.status = status;
       post = wpRequest_(cfg, 'post', '/posts/' + existing.id, changes);
     } else {
+      var cleared = clearTrashed_(cfg, slug);
       var payload = { title: title, content: content, slug: slug, status: status, categories: [cfg.categoryId] };
       if (cfg.featuredMedia) payload.featured_media = cfg.featuredMedia;
       post = wpRequest_(cfg, 'post', '/posts', payload);
@@ -92,7 +99,8 @@ function publishBoard_(body, user, draftOnly) {
     if (!post || !post.id || typeof post.link !== 'string' || !/^https?:\/\//i.test(post.link)) {
       throw apiError_('WordPress answered, but not with the new post\'s address. Check the site, or use "Download HTML".', false);
     }
-    console.log((draftOnly ? 'Saved sample draft' : 'Published') + ' slug=' + slug + ' id=' + post.id + ' status=' + post.status + ' by=' + user.email);
+    console.log((draftOnly ? 'Saved sample draft' : 'Published') + ' slug=' + slug + ' id=' + post.id + ' status=' + post.status +
+      (cleared ? ' cleared-from-trash=' + cleared : '') + ' by=' + user.email);
     return { ok: true, url: post.link, postId: post.id, status: post.status };
   } finally {
     lock.releaseLock();
@@ -112,6 +120,26 @@ function findPost_(cfg, slug) {
     '&status=publish,draft,pending,private,future&context=edit&_fields=' + WP.POST_FIELDS;
   var found = wpRequest_(cfg, 'get', path);
   return found && found.length ? found[0] : null;
+}
+
+// Deletes for good any Newsletters post in the Trash that still holds this
+// address (WordPress renames trashed slugs to "<slug>__trashed", but older
+// posts may keep the plain slug). Returns how many were removed. If this
+// fails, publishing carries on; WordPress then adds "-2" to the address.
+function clearTrashed_(cfg, slug) {
+  var removed = 0;
+  try {
+    var path = '/posts?slug=' + encodeURIComponent(slug) + ',' + encodeURIComponent(slug + '__trashed') +
+      '&categories=' + cfg.categoryId + '&status=trash&context=edit&_fields=id,slug,status';
+    var found = wpRequest_(cfg, 'get', path) || [];
+    found.forEach(function (p) {
+      if (!p || p.status !== 'trash' || !p.id) return;
+      if (p.slug !== slug && p.slug !== slug + '__trashed') return;
+      wpRequest_(cfg, 'delete', '/posts/' + p.id + '?force=true');
+      removed++;
+    });
+  } catch (e) { /* not allowed or not reachable: publish anyway */ }
+  return removed;
 }
 
 // A forgotten Issue Slug must not overwrite last month's published issue.

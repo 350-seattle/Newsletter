@@ -37,12 +37,24 @@ function backend({ props = {}, claims = {}, posts = [] } = {}) {
         const route = u.pathname.replace('/wp-json/wp/v2', '');
         site.requests.push({ method: opts.method, route, payload: opts.payload ? JSON.parse(opts.payload) : null });
         if (opts.method === 'get' && route === '/posts') {
-          return reply(200, site.posts.filter((p) => p.slug === u.searchParams.get('slug')));
+          const slugs = (u.searchParams.get('slug') || '').split(',');
+          const statuses = (u.searchParams.get('status') || 'publish').split(',');
+          return reply(200, site.posts.filter((p) => slugs.includes(p.slug) && statuses.includes(p.status || 'publish') &&
+            (!u.searchParams.get('categories') || !p.categories || p.categories.includes(Number(u.searchParams.get('categories'))))));
+        }
+        const del = /^\/posts\/(\d+)$/.exec(route);
+        if (opts.method === 'delete' && del) {
+          if (site.refuseDelete) return reply(403, { message: 'Sorry, you are not allowed to delete this post.' });
+          const i = site.posts.findIndex((p) => p.id === Number(del[1]));
+          const gone = site.posts.splice(i, 1)[0];
+          return reply(200, { deleted: true, previous: gone });
         }
         if (opts.method === 'post' && route === '/posts') {
           const p = JSON.parse(opts.payload);
-          const post = { id: site.nextId++, slug: p.slug, status: p.status, date_gmt: new Date().toISOString().slice(0, 19) };
-          post.link = post.status === 'draft' ? 'https://350seattle.org/?p=' + post.id : 'https://350seattle.org/2026/12/06/' + p.slug + '/';
+          // Like WordPress: an address still held by another post gets "-2".
+          const taken = site.posts.some((x) => x.slug === p.slug);
+          const post = { id: site.nextId++, slug: taken ? p.slug + '-2' : p.slug, status: p.status, categories: p.categories, date_gmt: new Date().toISOString().slice(0, 19) };
+          post.link = post.status === 'draft' ? 'https://350seattle.org/?p=' + post.id : 'https://350seattle.org/2026/12/06/' + post.slug + '/';
           site.posts.push(post);
           return reply(201, post);
         }
@@ -135,4 +147,30 @@ test('sign-in: wrong app, wrong Workspace or a bad token are refused', () => {
   }
   const noClient = backend({ props: { CLIENT_ID: '' } }).post({ action: 'items' });
   assert.match(noClient.error, /CLIENT_ID is missing/);
+});
+
+test('a deleted issue in the WordPress Trash is cleared, so the new post gets the same address', () => {
+  const { post, site } = backend({ posts: [
+    { id: 70, slug: 'dec-26-newsletter__trashed', status: 'trash', categories: [16] },
+    { id: 71, slug: 'dec-26-newsletter', status: 'trash', categories: [16] },
+    { id: 72, slug: 'dec-26-newsletter__trashed', status: 'trash', categories: [99] }
+  ] });
+  const r = post({ action: 'publish', slug: 'dec-26-newsletter', title: 'December 2026', html: BOARD.html });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.url, 'https://350seattle.org/2026/12/06/dec-26-newsletter/', 'the address has no -2');
+  const deletes = site.requests.filter((q) => q.method === 'delete').map((q) => q.route);
+  assert.deepEqual(deletes, ['/posts/70', '/posts/71'], 'only Newsletters posts in the Trash, never another category');
+  assert.ok(site.posts.some((p) => p.id === 72), 'the other category is left alone');
+});
+
+test('live posts and drafts are never deleted; a refused delete still publishes', () => {
+  const recent = new Date().toISOString().slice(0, 19);
+  const live = backend({ posts: [{ id: 80, slug: 'dec-26-newsletter', status: 'publish', categories: [16], date_gmt: recent, link: 'https://350seattle.org/2026/12/03/dec-26-newsletter/' }] });
+  assert.equal(live.post({ action: 'publish', slug: 'dec-26-newsletter', title: 'December 2026', html: BOARD.html }).postId, 80, 'updates the live post');
+  assert.equal(live.site.requests.filter((q) => q.method === 'delete').length, 0);
+  const refused = backend({ posts: [{ id: 81, slug: 'dec-26-newsletter', status: 'trash', categories: [16] }] });
+  refused.site.refuseDelete = true;
+  const r = refused.post({ action: 'publish', slug: 'dec-26-newsletter', title: 'December 2026', html: BOARD.html });
+  assert.equal(r.ok, true, 'publishing carries on');
+  assert.match(r.url, /dec-26-newsletter-2\/$/, 'WordPress adds -2 when the Trash still holds the address');
 });
