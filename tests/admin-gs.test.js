@@ -395,3 +395,28 @@ test('the items reply carries each team\'s preferred tile size', () => {
   const b2 = backend();
   assert.equal(b2.post('items').items[0].size, '');
 });
+
+test('leads separated by semicolons are separate people, each emailed; odd entries handled', () => {
+  const b = backend();
+  const teams = b.tab('Teams');
+  // Civic Action Team: a named address, a repeat in capitals, a mailto, and one that isn't an address
+  teams.rows[2][1] = 'Ben;Cam ; Dana';
+  teams.rows[2][2] = 'Ben Ortiz <ben@example.org>;cam@example.org ; BEN@example.org;mailto:dana@example.org; not an address';
+  const s = b.post('adminState');
+  const civic = s.teams.find((t) => t.name === 'Civic Action Team');
+  assert.equal(civic.leadNames, 'Ben; Cam; Dana');
+  assert.equal(civic.leadEmails, 'ben@example.org; cam@example.org; dana@example.org; not an address', 'the Setup page shows the bad entry so it can be fixed');
+  const prev = b.post('reminderPreview', { kind: 'final' });
+  const rcp = prev.recipients.find((r) => r.team === 'Civic Action Team');
+  assert.deepEqual(rcp.emails, ['ben@example.org', 'cam@example.org', 'dana@example.org']);
+  assert.equal(rcp.leftOut, 1);
+  assert.equal(b.sandbox.greetingNames_(teams.rows[2][1]), 'Ben, Cam and Dana');
+  b.post('sendReminders', { kind: 'final' });
+  const civicMail = b.mail.find((m) => /ben@/.test(m.to));
+  assert.equal(civicMail.to, 'ben@example.org,cam@example.org,dana@example.org', 'every lead gets the reminder, once');
+  assert.match(civicMail.body, /^Hi Ben, Cam and Dana,/);
+  // A team whose only entry isn't an address is skipped with a reason
+  teams.rows[2][2] = 'ben at example';
+  const p2 = b.post('reminderPreview', { kind: 'first' });
+  assert.ok(p2.skipped.some((x) => x.team === 'Civic Action Team' && /isn't a complete email address/.test(x.reason)));
+});

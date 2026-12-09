@@ -26,6 +26,7 @@ test('email lists: parsing and validation', () => {
   assert.deepEqual(S.parseEmailList('ana@example.org, ben@example.org'), { emails: ['ana@example.org', 'ben@example.org'], invalidCount: 0 });
   assert.deepEqual(S.parseEmailList(' ana@example.org ,, ANA@example.org ; cam@example.org\n'), { emails: ['ana@example.org', 'cam@example.org'], invalidCount: 0 });
   assert.equal(S.parseEmailList('ana@example, ben, @x.org, a b@x.org, ok@x.org').invalidCount, 4);
+  assert.deepEqual(S.parseEmailList('Ben Ortiz <ben@example.org>;cam@example.org; mailto:dana@example.org;BEN@example.org'), { emails: ['ben@example.org', 'cam@example.org', 'dana@example.org'], invalidCount: 0 });
   assert.deepEqual(S.parseEmailList(''), { emails: [], invalidCount: 0 });
   assert.equal(S.isEmail('lead@350seattle.org'), true);
   assert.equal(S.isEmail('lead@350seattle'), false);

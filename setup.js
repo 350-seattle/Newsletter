@@ -793,7 +793,10 @@
       body.push(el('h3', { className: 'nb-h3', text: 'Who gets it (' + count + ' email' + (count === 1 ? '' : 's') + ', ' + recipients.length + ' team' + (recipients.length === 1 ? '' : 's') + ')' }));
       if (recipients.length) {
         body.push(el('ul', { className: 'nb-recipients' }, recipients.map(function (r) {
-          return el('li', {}, [el('strong', { text: r.team }), el('span', { text: ': ' + (r.emails || []).join('; ') })]);
+          var people = (r.emails || []).length;
+          return el('li', {}, [el('strong', { text: r.team }), el('span', { text: ': ' + (r.emails || []).join('; ') +
+            (people > 1 ? ' (' + people + ' leads, one email to all of them)' : '') +
+            (r.leftOut ? '. ' + r.leftOut + (r.leftOut === 1 ? ' entry isn\'t' : ' entries aren\'t') + ' a complete email address and was left out; fix it under Teams.' : '') })]);
         })));
       } else {
         body.push(el('p', { text: 'Nobody: no team needs this reminder right now.' }));

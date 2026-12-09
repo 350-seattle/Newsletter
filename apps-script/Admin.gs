@@ -245,7 +245,7 @@ function readTeamRows_(ss, settings) {
     out.push({
       name: name,
       leadNames: splitNames_(r[cols[1]]).join('; '),
-      leadEmails: splitEmails_(r[cols[2]]).emails.join('; '),
+      leadEmails: splitEmails_(r[cols[2]]).all.join('; '),
       active: active !== 'no' && active !== 'false',
       submitted: !!s.sinceOpen,
       lastSubmitted: s.last || ''
@@ -565,10 +565,11 @@ function reminderPlan_(teams, kind) {
   var skipped = [];
   teams.forEach(function (t) {
     if (!t.active) return;
-    var list = splitEmails_(t.leadEmails).emails;
+    var parsed = splitEmails_(t.leadEmails);
+    var list = parsed.emails;
     if (kind === 'final' && t.submitted) skipped.push({ team: t.name, reason: 'Already sent an update' });
-    else if (!list.length) skipped.push({ team: t.name, reason: 'No lead email' });
-    else recipients.push({ team: t.name, emails: list, row: t });
+    else if (!list.length) skipped.push({ team: t.name, reason: parsed.badCount ? 'The lead email isn\'t a complete email address' : 'No lead email' });
+    else recipients.push({ team: t.name, emails: list, row: t, leftOut: parsed.badCount });
   });
   return { recipients: recipients, skipped: skipped };
 }
@@ -591,7 +592,7 @@ function adminReminderPreview_(kind) {
     ok: true,
     subject: fillTemplate_(settings.reminderSubject, values),
     body: fillTemplate_(settings.reminderBody, values),
-    recipients: plan.recipients.map(function (r) { return { team: r.team, emails: r.emails }; }),
+    recipients: plan.recipients.map(function (r) { return { team: r.team, emails: r.emails, leftOut: r.leftOut || 0 }; }),
     skipped: plan.skipped,
     alreadySent: when ? { when: when } : null,
     quotaLeft: quotaLeft_()
@@ -814,10 +815,38 @@ function greetingNames_(text) {
   return n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1];
 }
 
+// One entry from a Lead Email cell -> the address, or '' if it isn't one.
+// Accepts "ana@x.org", "Ana Ruiz <ana@x.org>" and "mailto:ana@x.org".
+function emailOf_(part) {
+  var s = String(part || '').trim();
+  var m = /<([^<>]+)>/.exec(s);
+  if (m) s = m[1].trim();
+  s = s.replace(/^mailto:/i, '').trim();
+  return ADMIN.EMAIL_RE.test(s) ? s : '';
+}
+
+// A Lead Email cell: several leads are separated by semicolons ("ana@x.org;
+// ben@x.org"; commas and new lines work too). Each lead is a separate person
+// who gets the team's reminder.
+//   emails:   the real addresses, each once (capitals ignored)
+//   badCount: entries that aren't an email address
+//   all:      the addresses plus the bad entries as typed, for the Setup page
 function splitEmails_(text) {
-  var parts = String(text == null ? '' : text).split(/[,;\n]/).map(function (s) { return s.trim(); }).filter(Boolean);
-  var bad = parts.some(function (p) { return !ADMIN.EMAIL_RE.test(p); });
-  return { emails: parts, bad: bad };
+  var seen = {};
+  var emails = [];
+  var all = [];
+  var badCount = 0;
+  String(text == null ? '' : text).split(/[,;\n]/).forEach(function (part) {
+    var raw = part.trim();
+    if (!raw) return;
+    var e = emailOf_(raw);
+    var key = (e || raw).toLowerCase();
+    if (seen[key]) return;
+    seen[key] = true;
+    if (e) emails.push(e); else badCount++;
+    all.push(e || raw);
+  });
+  return { emails: emails, bad: badCount > 0, badCount: badCount, all: all };
 }
 
 function quotaLeft_() {

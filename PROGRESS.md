@@ -228,3 +228,10 @@ Owner: "The form should now ask for the prefered size and show each example"
 - [x] Tests: unit 87/87; browser 23/23 (check 22 covers the asked-for default; new check 23: Setup button). index.html ?v= bumped to 2026-12-04c.
 - [ ] Owner: re-paste Admin.gs and Api.gs, deploy a New version, then click "Add the tile size question" under Setup > Submission Form. Google may ask to allow "connect to an external service" (fetching the pictures) the first time; run authorizeAdmin if it does.
 - [x] Follow-up (owner: "There is no add the tile size question in the builder. Instead, allow me to add it in Apps Scripts"): the builder button and the addSizeQuestion web action are gone. addSizeQuestion() runs from the Apps Script editor (Run), or from the Sheet's Newsletter Setup menu once Setup.gs is re-pasted; it logs/alerts the result and never adds twice. Setup's Form section just says whether the Form has the question and where to add it. Check 23 updated.
+
+### Done: semicolon-separated leads are separate people (2026-12-09)
+Owner: "On the sheet, some leads and their emails are separated by a ";". Ensure that the builder reads these as separate people that should be emailed from the same team."
+- [x] Already split on ";" (and "," / new lines). Hardened Admin.gs splitEmails_: each entry is its own person; "Name <addr>" and "mailto:addr" are read as the address; repeats (any capitals) are dropped; an entry that isn't an address no longer breaks the team's reminder: the others still get it, and the preview says how many were left out ("fix it under Teams"). A team with no usable address is skipped with that reason. Setup's Teams still shows bad entries so they can be fixed.
+- [x] One reminder per team, addressed to all its leads, greeting "Hi Ben, Cam and Dana". Preview notes "(3 leads, one email to all of them)".
+- [x] setup-helpers parseEmailList accepts the same forms. Tests: unit 88/88; browser 23/23.
+- [ ] Owner: re-paste Admin.gs (with the tile size change), deploy a New version.

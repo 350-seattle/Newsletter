@@ -56,6 +56,15 @@
     return EMAIL_RE.test(str(value).trim());
   }
 
+  // "Ana Ruiz <ana@x.org>" and "mailto:ana@x.org" count as ana@x.org.
+  function emailOf(part) {
+    var s = str(part).trim();
+    var m = /<([^<>]+)>/.exec(s);
+    if (m) s = m[1].trim();
+    s = s.replace(/^mailto:/i, '').trim();
+    return isEmail(s) ? s : '';
+  }
+
   /*
    * "ana@x.org; ben@x.org" -> { emails: [...], invalidCount: 0 }.
    * Separated by semicolons, as in the Sheet (commas and new lines are accepted too).
@@ -66,9 +75,9 @@
     var emails = [];
     var invalidCount = 0;
     str(text).split(/[,;\n]/).forEach(function (part) {
-      var e = part.trim();
-      if (!e) return;
-      if (!isEmail(e)) { invalidCount++; return; }
+      if (!part.trim()) return;
+      var e = emailOf(part);
+      if (!e) { invalidCount++; return; }
       var key = e.toLowerCase();
       if (seen[key]) return;
       seen[key] = true;
