@@ -297,3 +297,14 @@ test('whole EveryAction email: a complete, safe email document', () => {
   assert.match(html, /width="600"/);
   assert.ok(!/<link\b|@import|<style>[\s\S]*url\(/i.test(html), 'no outside stylesheets or fonts');
 });
+
+test('the email has a small note above the linked news board saying tiles open the issue on the website', () => {
+  const clean = N350.sanitizeItems(sample.items).items;
+  const linked = N350.buildEmailHtml(sample.issue, clean, { boardUrl: 'https://350seattle.org/2026/12/06/dec-26-newsletter/', imageUrl: 'https://example.org/board.png' }).html;
+  const note = linked.indexOf('Click any tile on the news board to read this issue on our website.');
+  assert.ok(note > 0, 'note shown');
+  assert.ok(note < linked.indexOf('<img src="https://example.org/board.png"'), 'note sits above the board');
+  // Not shown until the board is published (the picture isn't a link yet)
+  const unlinked = N350.buildEmailHtml(sample.issue, clean, { boardUrl: null, imageUrl: 'https://example.org/board.png' }).html;
+  assert.ok(!/Click any tile/.test(unlinked));
+});

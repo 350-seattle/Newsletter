@@ -235,3 +235,10 @@ Owner: "On the sheet, some leads and their emails are separated by a ";". Ensure
 - [x] One reminder per team, addressed to all its leads, greeting "Hi Ben, Cam and Dana". Preview notes "(3 leads, one email to all of them)".
 - [x] setup-helpers parseEmailList accepts the same forms. Tests: unit 88/88; browser 23/23.
 - [ ] Owner: re-paste Admin.gs (with the tile size change), deploy a New version.
+
+### Done: drag a tile corner to resize; note above the email's news board (2026-12-09)
+Owner: "In addition to selecting standard sizes of tiles, allow them to be grown or shrunk by dragging the corner of the tile." and "Add a small note at the top of the newsboard saying that clicking on tiles will redirect to the issue on the website."
+- [x] Arrange live preview: a corner handle per tile (builder-only, never published; hidden while a tile is open). Drag: width snaps to the board's columns (3 to 12 of 12; 6ths on two-across boards), height = picture height/width (0.25 to 2). Arrow keys on the handle do the same. Saved as state.custom[key] = {span, ratio} (kept on refresh and reload); Size shows "Custom (n of 12 wide)"; a standard size clears it.
+- [x] render-board: customSpan/customRatio (validated) -> classes n350-span-N, n350-custom-h and style="--n350-ratio: r". board.css: span rules inside both container queries; custom height for pictures and text tiles. Phones stay one column.
+- [x] Email (whole EveryAction email): "Click any tile on the news board to read this issue on our website." above the board picture, once the picture links to the published board. The website board itself is unchanged (tiles open in place there).
+- [x] Tests: unit 89/89; browser 24/24 (new check 24: drag bigger/smaller, keys, focus, Custom, refresh, reset, published, hidden when open).

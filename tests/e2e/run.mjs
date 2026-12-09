@@ -1678,6 +1678,102 @@ try {
   record(23, 'Setup: tile size question is added in Apps Script, not the builder', false, String(e && e.stack || e));
 }
 
+// ============================================================= CHECK 24
+// Arrange: drag a tile's corner to make it wider/narrower and taller/shorter;
+// the arrow keys do the same; Size shows "Custom"; kept after refresh; a
+// standard size undoes it; the published board carries it.
+try {
+  const notes = {};
+  const page = await newPage({ width: 1440, height: 1000 });
+  await page.goto(ORIGIN + '/index.html?demo=1', { waitUntil: 'networkidle0' });
+  await waitStep(page, 3);
+  await sleep(400);
+  const handles = await page.evaluate(() => [...document.querySelector('#preview-arrange').shadowRoot.querySelectorAll('.nb-handle')].map((h) => h.dataset.key));
+  const tiles = await page.evaluate(() => document.querySelector('#preview-arrange').shadowRoot.querySelectorAll('.n350-tile').length);
+  notes.handlePerTile = handles.length === tiles && tiles > 0;
+  const key = handles[0];
+  const measure = () => page.evaluate((key) => {
+    const r = document.querySelector('#preview-arrange').shadowRoot;
+    const h = r.querySelector('.nb-handle[data-key="' + key + '"]');
+    const i = [...r.querySelectorAll('.nb-handle')].indexOf(h);
+    const t = r.querySelectorAll('.n350-tile')[i];
+    const hb = h.getBoundingClientRect();
+    const tb = t.getBoundingClientRect();
+    const g = r.querySelector('.n350-grid').getBoundingClientRect();
+    return { hx: hb.x + hb.width / 2, hy: hb.y + hb.height / 2, w: tb.width, h: tb.height, gridW: g.width,
+      nearCorner: Math.abs(hb.right - tb.right) < 20 && Math.abs(hb.bottom - tb.bottom) < 20 };
+  }, key);
+  // Bring the first tile into view
+  await page.evaluate(() => document.querySelector('#preview-arrange').scrollIntoView());
+  await sleep(200);
+  const before = await measure();
+  notes.atCorner = before.nearCorner;
+  // Drag right and down
+  await page.mouse.move(before.hx, before.hy);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(before.hx + i * 25, before.hy + i * 15);
+  await page.mouse.up();
+  await sleep(400);
+  const bigger = await measure();
+  notes.wider = bigger.w > before.w + 40;
+  notes.taller = bigger.h > before.h + 40;
+  notes.handleFollows = bigger.nearCorner;
+  const custom1 = await page.evaluate((k) => JSON.parse(sessionStorage.getItem('n350-arrangement')).custom[k], key);
+  notes.saved = !!(custom1 && custom1.span >= 2 && custom1.span <= 12 && custom1.ratio > 0);
+  notes.selectCustom = await page.$eval('#size-' + key, (s) => s.value === 'custom' && /Custom/.test(s.options[s.selectedIndex].text));
+  // Drag back left and up: smaller
+  const b2 = await measure();
+  await page.mouse.move(b2.hx, b2.hy);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(b2.hx - i * 25, b2.hy - i * 20);
+  await page.mouse.up();
+  await sleep(400);
+  const smaller = await measure();
+  notes.narrower = smaller.w < bigger.w - 40;
+  notes.shorter = smaller.h < bigger.h - 40;
+  // Keyboard: focus the handle, Right twice, Down twice
+  const kb0 = await page.evaluate((k) => JSON.parse(sessionStorage.getItem('n350-arrangement')).custom[k], key);
+  await page.evaluate((k) => document.querySelector('#preview-arrange').shadowRoot.querySelector('.nb-handle[data-key="' + k + '"]').focus(), key);
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown']) { await page.keyboard.press(k); await sleep(80); }
+  const kb1 = await page.evaluate((k) => JSON.parse(sessionStorage.getItem('n350-arrangement')).custom[k], key);
+  notes.keyboard = kb1.span === Math.min(12, kb0.span + 2) && Math.abs(kb1.ratio - Math.min(2, kb0.ratio + 0.1)) < 0.011;
+  notes.keyboardFocusKept = await page.evaluate((k) => {
+    const r = document.querySelector('#preview-arrange').shadowRoot;
+    return r.activeElement && r.activeElement.dataset.key === k;
+  }, key);
+  const fv = await focusInfo(page);
+  notes.focusVisible = fv.visibleRing;
+  // The published board (Final check preview) carries the size
+  await page.click('.nb-step[data-step="4"]');
+  await waitStep(page, 4);
+  notes.published = await page.evaluate((span) => {
+    const r = document.querySelector('#preview-final').shadowRoot;
+    const t = r.querySelector('.n350-tile.n350-span-' + span);
+    return !!t && /--n350-ratio/.test(t.getAttribute('style') || '') && !r.querySelector('.nb-handle');
+  }, kb1.span);
+  // Refresh keeps it
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.click('.nb-step[data-step="3"]');
+  await waitStep(page, 3);
+  notes.kept = await page.$eval('#size-' + key, (s) => s.value === 'custom');
+  // A standard size undoes it
+  await page.select('#size-' + key, 'standard');
+  await sleep(200);
+  notes.reset = await page.evaluate((k) => !JSON.parse(sessionStorage.getItem('n350-arrangement')).custom[k] &&
+    !document.querySelector('#preview-arrange').shadowRoot.querySelector('.n350-custom-h'), key);
+  // Opening a tile hides the handles (they'd sit on top of the card)
+  await page.evaluate(() => document.querySelector('#preview-arrange').shadowRoot.querySelector('summary').click());
+  notes.hiddenWhenOpen = await page.evaluate(() => getComputedStyle(document.querySelector('#preview-arrange').shadowRoot.querySelector('.nb-handles')).display === 'none');
+  await page.screenshot({ path: path.join(out, 'arrange-drag.png') });
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(24, 'Arrange: drag a tile corner (or arrow keys) to resize', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + ' :: ' + JSON.stringify({ before, bigger, smaller, kb0, kb1 }).slice(0, 600) + '; ' : '') +
+    `${handles.length} handles; drag ${Math.round(before.w)}×${Math.round(before.h)} → ${Math.round(bigger.w)}×${Math.round(bigger.h)} → ${Math.round(smaller.w)}×${Math.round(smaller.h)}; keys ${kb0.span}→${kb1.span} cols; kept, undone by Standard, published with the size`);
+  await page.browserContext().close();
+} catch (e) {
+  record(24, 'Arrange: drag a tile corner (or arrow keys) to resize', false, String(e && e.stack || e));
+}
+
 await browser.close();
 server.close();
 results.sort((a, b) => a.n - b.n);

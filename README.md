@@ -49,6 +49,7 @@ Then arrange the items. They're grouped by category (Take action, Events, and so
 - **Include**: untick to leave an item off this issue.
 - **Featured**: tick one item to put it first with a "Featured" label. It starts out Wide; change its Size to make it smaller or bigger.
 - **Size**: how big each tile is on the board: **Small** (one column, shorter), **Standard** (one column), **Wide** (two columns) or **Full width** (the whole board). On phones the board is one column, so every tile is full width there. The size is saved with the published board, so changing it later doesn't affect past issues.
+- **Drag to resize**: in the Live preview, each tile has a handle on its bottom-right corner. Drag it sideways to make the tile narrower or wider (from a quarter of the board up to its full width), and up or down to make it shorter or taller. With the keyboard, Tab to the handle and use the arrow keys (left/right for width, up/down for height). The Size menu then shows **Custom**; pick a standard size to undo it.
 - **Up / Down**: change the order of items, or of whole groups.
 
 The live preview shows the board as you go. To change any wording, fix it in the Google Sheet (step 1) and load again; your choices are kept.

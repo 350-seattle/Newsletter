@@ -46,6 +46,7 @@
       excluded: {},        // { key: true } for left-out items
       featured: null,      // key of the featured item
       sizes: {},           // { key: 'small' | 'standard' | 'wide' | 'full' } tile sizes picked in Arrange
+      custom: {},          // { key: { span: 2-12, ratio: height/width } } set by dragging a tile's corner
       sourceWarnings: [],  // warnings from sanitizing (emails removed, etc.)
       weekSummary: '',     // "This week in summary", written by the volunteer
       weekSummaryEdited: false,
@@ -206,6 +207,15 @@
           if (items[Number(k)] && N350.SIZES.indexOf(s.sizes[k]) !== -1) merged.sizes[Number(k)] = s.sizes[k];
         });
       }
+      merged.custom = {};
+      if (s.custom && typeof s.custom === 'object') {
+        Object.keys(s.custom).forEach(function (k) {
+          var c = s.custom[k] || {};
+          var span = N350.customSpan(c);
+          var ratio = N350.customRatio(c);
+          if (items[Number(k)] && span && ratio) merged.custom[Number(k)] = { span: span, ratio: ratio };
+        });
+      }
       merged.sourceWarnings = Array.isArray(s.sourceWarnings) ? s.sourceWarnings.filter(function (w) { return w && typeof w.message === 'string'; }) : [];
       merged.step = Math.min(Math.max(parseInt(s.step, 10) || 1, 1), 5);
       merged.maxStep = Math.min(Math.max(parseInt(s.maxStep, 10) || 1, merged.step), 5);
@@ -338,6 +348,10 @@
     Object.keys(prev.sizes || {}).forEach(function (k) {
       var id = idOf(prev, Number(k));
       if (id != null && keyById[id] != null) next.sizes[keyById[id]] = prev.sizes[k];
+    });
+    Object.keys(prev.custom || {}).forEach(function (k) {
+      var id = idOf(prev, Number(k));
+      if (id != null && keyById[id] != null) next.custom[keyById[id]] = prev.custom[k];
     });
     next.publishedUrl = prev.publishedUrl;
     next.publishedStatus = prev.publishedStatus;
@@ -613,6 +627,8 @@
         var item = Object.assign({}, state.items[k]);
         item.featured = state.featured === k;
         item.size = sizeOf(k);
+        item.key = k;
+        if (state.custom[k]) { item.span = state.custom[k].span; item.ratio = state.custom[k].ratio; }
         out.push(item);
       });
     });
@@ -669,7 +685,7 @@
     var issues = itemIssues();
 
     root.appendChild(el('p', { className: 'nb-help nb-feature-note', id: 'feature-note' },
-      ['Tick "Featured" on one item to make it the first tile, with a Featured label. Only one item can be featured. Use Size to make any tile smaller or bigger: Small, Standard (one column), Wide (two columns) or Full width. On phones every tile is full width.']));
+      ['Tick "Featured" on one item to make it the first tile, with a Featured label. Only one item can be featured. Use Size to make any tile smaller or bigger: Small, Standard (one column), Wide (two columns) or Full width. Or drag the handle on the bottom-right corner of a tile in the Live preview to make it any width and height (with the keyboard: Tab to the handle, then use the arrow keys). On phones every tile is full width.']));
 
     state.categories.forEach(function (cat, ci) {
       var hid = 'cat-h-' + ci;
@@ -711,9 +727,10 @@
             ]),
             el('label', { className: 'nb-size', 'for': 'size-' + key }, ['Size',
               el('select', { className: 'nb-select', id: 'size-' + key, disabled: excluded, 'aria-describedby': 'head-' + key + ' feature-note' },
+                (state.custom[key] ? [el('option', { value: 'custom', selected: true, text: 'Custom (' + state.custom[key].span + ' of 12 wide)' })] : []).concat(
                 SIZE_CHOICES.map(function (c) {
-                  return el('option', { value: c[0], selected: sizeOf(key) === c[0], text: c[1] });
-                }))
+                  return el('option', { value: c[0], selected: !state.custom[key] && sizeOf(key) === c[0], text: c[1] });
+                })))
             ]),
             item.size ? el('span', { className: 'nb-item-asked', id: 'asked-' + key, text: 'Team asked for ' + SIZE_NAMES[item.size] }) : null,
             el('div', { className: 'nb-move' }, [
@@ -776,6 +793,7 @@
     var key = Number(m[2]);
     if (m[1] === 'size') {
       if (N350.SIZES.indexOf(input.value) === -1) return;
+      delete state.custom[key];
       state.sizes[key] = input.value;
       announce('"' + (state.items[key].headline || 'Item') + '" is now ' + input.options[input.selectedIndex].text.toLowerCase() + '.');
     } else if (m[1] === 'inc') {
@@ -860,7 +878,185 @@
     if (!host || !hasData()) return;
     var root = host.shadowRoot || host.attachShadow({ mode: 'open' });
     root.innerHTML = renderBoard(forPublishing).fragment;
+    if (selector === '#preview-arrange') addResizeHandles(root);
   }
+
+  // ------------------------------------------------------------------
+  // Resizing tiles by dragging their corner (Arrange step's live preview)
+  // ------------------------------------------------------------------
+  // Each tile in the Arrange preview gets a corner handle. Dragging it
+  // sideways changes how many of the board's 12 columns the tile covers;
+  // dragging up or down changes its height. The handle also works from the
+  // keyboard: Left/Right for width, Up/Down for height. The result is saved
+  // as state.custom[key] = { span, ratio } and published like any size.
+  // The handles exist only in this preview, never in the published board.
+  var SIZE_SPAN = { small: 3, standard: 4, wide: 8, full: 12 };
+  var HANDLE_CSS =
+    '.n350-section{position:relative}' +
+    '.nb-handles{position:absolute;inset:0;pointer-events:none;z-index:3}' +
+    '.n350-section:has(details[open]) .nb-handles{display:none}' +
+    '.nb-handle{position:absolute;width:30px;height:30px;padding:0;margin:0;pointer-events:auto;cursor:nwse-resize;touch-action:none;' +
+      'border:2px solid #000;border-radius:8px;background:#fff linear-gradient(135deg,transparent 46%,#000 46%,#000 54%,transparent 54%,transparent 66%,#000 66%,#000 74%,transparent 74%);' +
+      'box-shadow:0 1px 4px rgba(0,0,0,.25)}' +
+    '.nb-handle:hover{background-color:#E8E6E0}' +
+    '.nb-handle:focus{outline:none}' +
+    '.nb-handle:focus-visible{outline:3px solid #000;outline-offset:3px;box-shadow:0 0 0 3px #fff}' +
+    '.nb-resizing{outline:3px dashed #4254B0;outline-offset:3px}' +
+    '.nb-size-tip{position:absolute;pointer-events:none;background:#000;color:#fff;font:700 13px/1.2 Arial,sans-serif;padding:5px 8px;border-radius:6px;white-space:nowrap}';
+
+  function boardKeys() {
+    return N350.boardOrder(includedItems()).map(function (i) { return i.key; });
+  }
+
+  function gridInfo(grid) {
+    var cs = getComputedStyle(grid);
+    var cols = cs.gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    var gap = parseFloat(cs.columnGap) || 0;
+    var inner = grid.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    return { cols: cols, gap: gap, colW: (inner - gap * (cols - 1)) / cols, unit: 12 / cols };
+  }
+
+  function shapeOf(tile) {
+    return tile.querySelector('.n350-media img') || tile.querySelector('.n350-summary');
+  }
+
+  // The tile's size now, in 12ths of the board and picture height / width.
+  function currentSize(key, tile, info) {
+    var c = state.custom[key];
+    var span = c ? c.span : SIZE_SPAN[sizeOf(key)] || 4;
+    if (!c && info.cols > 1) span = Math.max(N350.SPAN_LIMITS[0], Math.min(12, Math.round((tile.offsetWidth + info.gap) / (info.colW + info.gap)) * info.unit));
+    var shape = shapeOf(tile);
+    var ratio = c ? c.ratio : (shape && tile.offsetWidth ? shape.getBoundingClientRect().height / tile.getBoundingClientRect().width : 1);
+    return { span: span, ratio: clampRatio(ratio) };
+  }
+
+  function clampRatio(r) {
+    var lim = N350.RATIO_LIMITS;
+    return Math.round(Math.min(lim[1], Math.max(lim[0], r)) * 100) / 100;
+  }
+
+  function showSize(tile, size) {
+    Array.prototype.slice.call(tile.classList).forEach(function (c) {
+      if (c.indexOf('n350-span-') === 0) tile.classList.remove(c);
+    });
+    tile.classList.add('n350-span-' + size.span, 'n350-custom-h');
+    tile.style.setProperty('--n350-ratio', String(size.ratio));
+  }
+
+  function sizeWords(size) {
+    return 'width ' + size.span + ' of 12 columns, height ' + Math.round(size.ratio * 100) + '% of its width';
+  }
+
+  function commitSize(key, size, how) {
+    delete state.sizes[key];
+    state.custom[key] = { span: size.span, ratio: size.ratio };
+    changed();
+    var again = $('#preview-arrange').shadowRoot.querySelector('.nb-handle[data-key="' + key + '"]');
+    if (again && how === 'keyboard') again.focus();
+    announce('"' + (state.items[key].headline || 'Item') + '" resized: ' + sizeWords(size) + '.');
+  }
+
+  function addResizeHandles(shadow) {
+    var grid = shadow.querySelector('.n350-grid');
+    var section = shadow.querySelector('.n350-section');
+    if (!grid || !section) return;
+    var style = document.createElement('style');
+    style.textContent = HANDLE_CSS;
+    shadow.appendChild(style);
+    var layer = el('div', { className: 'nb-handles' });
+    section.appendChild(layer);
+    var tiles = Array.prototype.slice.call(grid.children).filter(function (t) { return t.classList.contains('n350-tile'); });
+    var keys = boardKeys();
+    var pairs = tiles.map(function (tile, i) {
+      var key = keys[i];
+      var headline = state.items[key] ? state.items[key].headline || 'this tile' : 'this tile';
+      var h = el('button', { type: 'button', className: 'nb-handle', 'data-key': key,
+        'aria-label': 'Resize "' + headline + '". Drag the corner, or use the arrow keys: left and right for width, up and down for height.',
+        title: 'Drag to resize' });
+      layer.appendChild(h);
+      wireHandle(h, key, tile, grid, shadow);
+      return [h, tile];
+    });
+    function place() {
+      var base = section.getBoundingClientRect();
+      pairs.forEach(function (p) {
+        var r = p[1].getBoundingClientRect();
+        p[0].style.left = (r.right - base.left - 22) + 'px';
+        p[0].style.top = (r.bottom - base.top - 22) + 'px';
+      });
+    }
+    place();
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(place);
+      ro.observe(grid);
+      tiles.forEach(function (t) { ro.observe(t); });
+    }
+    Array.prototype.slice.call(grid.querySelectorAll('img')).forEach(function (img) { img.addEventListener('load', place); });
+    layer.place = place;
+  }
+
+  function wireHandle(h, key, tile, grid, shadow) {
+    var drag = null;
+    var tip = null;
+    h.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      var info = gridInfo(grid);
+      var start = currentSize(key, tile, info);
+      var shape = shapeOf(tile);
+      drag = { x: e.clientX, y: e.clientY, info: info, start: start, w0: tile.getBoundingClientRect().width,
+        h0: shape ? shape.getBoundingClientRect().height : tile.getBoundingClientRect().height, size: start };
+      try { h.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      tile.classList.add('nb-resizing');
+      tip = el('div', { className: 'nb-size-tip', 'aria-hidden': 'true' });
+      h.parentNode.appendChild(tip);
+    });
+    h.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var info = drag.info;
+      var span = drag.start.span;
+      var width = drag.w0;
+      if (info.cols > 1) {
+        var units = Math.round((drag.w0 + (e.clientX - drag.x) + info.gap) / (info.colW + info.gap));
+        units = Math.max(Math.ceil(N350.SPAN_LIMITS[0] / info.unit), Math.min(info.cols, units));
+        span = Math.max(N350.SPAN_LIMITS[0], Math.min(12, units * info.unit));
+        width = units * info.colW + (units - 1) * info.gap;
+      }
+      var size = { span: span, ratio: clampRatio((drag.h0 + (e.clientY - drag.y)) / width) };
+      drag.size = size;
+      showSize(tile, size);
+      var place = h.parentNode.place;
+      if (place) place();
+      tip.textContent = span + ' of 12 wide';
+      tip.style.left = (parseFloat(h.style.left) - 70) + 'px';
+      tip.style.top = (parseFloat(h.style.top) + 34) + 'px';
+    });
+    function end() {
+      if (!drag) return;
+      var size = drag.size;
+      var moved = size.span !== drag.start.span || size.ratio !== drag.start.ratio;
+      drag = null;
+      tile.classList.remove('nb-resizing');
+      if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
+      if (moved) commitSize(key, size, 'drag');
+    }
+    h.addEventListener('pointerup', end);
+    h.addEventListener('pointercancel', end);
+    h.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(k) === -1) return;
+      e.preventDefault();
+      var info = gridInfo(grid);
+      var size = currentSize(key, tile, info);
+      var step = info.cols === 6 ? 2 : 1;
+      if (k === 'ArrowRight') size.span = Math.min(12, size.span + step);
+      if (k === 'ArrowLeft') size.span = Math.max(N350.SPAN_LIMITS[0], size.span - step);
+      if (k === 'ArrowDown') size.ratio = clampRatio(size.ratio + 0.05);
+      if (k === 'ArrowUp') size.ratio = clampRatio(size.ratio - 0.05);
+      commitSize(key, size, 'keyboard');
+    });
+  }
+
 
   function installFontFaces() {
     // @font-face inside a shadow root is ignored by some browsers, so the

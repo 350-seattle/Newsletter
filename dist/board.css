@@ -352,6 +352,18 @@
   font-size: 1.35rem;
 }
 
+/* ---- Custom size, set by dragging a tile's corner in the Arrange step ----
+   The height comes from --n350-ratio (picture height / width) on the tile.
+   The width (n350-span-2 to n350-span-12) is in the container rules below. */
+.n350-board .n350-tile.n350-custom-h .n350-media img {
+  aspect-ratio: 1 / var(--n350-ratio);
+}
+
+.n350-board .n350-tile--text.n350-custom-h .n350-summary {
+  aspect-ratio: 1 / var(--n350-ratio);
+  min-height: 120px;
+}
+
 /* ---- Open tile: a card over the whole board ----
    No JavaScript: each tile is a <details>. When one is open:
    - its summary's ::before dims the whole board. A click there is a click
@@ -565,6 +577,50 @@
   .n350-board .n350-tile.n350-size-small {
     grid-column: span 2;
   }
+  /* Dragged widths: 12ths of the board, shown as 6ths here */
+  .n350-board .n350-tile.n350-span-2 {
+    grid-column: span 1;
+  }
+
+  .n350-board .n350-tile.n350-span-3 {
+    grid-column: span 2;
+  }
+
+  .n350-board .n350-tile.n350-span-4 {
+    grid-column: span 2;
+  }
+
+  .n350-board .n350-tile.n350-span-5 {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-span-6 {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-span-7 {
+    grid-column: span 4;
+  }
+
+  .n350-board .n350-tile.n350-span-8 {
+    grid-column: span 4;
+  }
+
+  .n350-board .n350-tile.n350-span-9 {
+    grid-column: span 5;
+  }
+
+  .n350-board .n350-tile.n350-span-10 {
+    grid-column: span 5;
+  }
+
+  .n350-board .n350-tile.n350-span-11 {
+    grid-column: 1 / -1;
+  }
+
+  .n350-board .n350-tile.n350-span-12 {
+    grid-column: 1 / -1;
+  }
 }
 
 @container n350 (min-width: 34.5rem) {
@@ -594,6 +650,50 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 24px;
     align-items: start;
+  }
+  /* Dragged widths: 2 to 12 of the board's 12 columns */
+  .n350-board .n350-tile.n350-span-2 {
+    grid-column: span 2;
+  }
+
+  .n350-board .n350-tile.n350-span-3 {
+    grid-column: span 3;
+  }
+
+  .n350-board .n350-tile.n350-span-4 {
+    grid-column: span 4;
+  }
+
+  .n350-board .n350-tile.n350-span-5 {
+    grid-column: span 5;
+  }
+
+  .n350-board .n350-tile.n350-span-6 {
+    grid-column: span 6;
+  }
+
+  .n350-board .n350-tile.n350-span-7 {
+    grid-column: span 7;
+  }
+
+  .n350-board .n350-tile.n350-span-8 {
+    grid-column: span 8;
+  }
+
+  .n350-board .n350-tile.n350-span-9 {
+    grid-column: span 9;
+  }
+
+  .n350-board .n350-tile.n350-span-10 {
+    grid-column: span 10;
+  }
+
+  .n350-board .n350-tile.n350-span-11 {
+    grid-column: span 11;
+  }
+
+  .n350-board .n350-tile.n350-span-12 {
+    grid-column: 1 / -1;
   }
 }
 

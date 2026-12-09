@@ -346,6 +346,23 @@
    * On a phone the board is one column, so every size is full width there.
    */
   var SIZES = ['small', 'standard', 'wide', 'full'];
+  /*
+   * A size set by dragging a tile's corner in the Arrange step:
+   *   span   how many of the board's 12 columns the tile covers (3 to 12)
+   *   ratio  the picture's height divided by its width (0.25 to 2); for a
+   *          tile without a picture, the shape of the coloured block
+   * Both are checked here, so nothing else can reach the page.
+   */
+  var MIN_SPAN = 3, MAX_SPAN = 12, MIN_RATIO = 0.25, MAX_RATIO = 2;
+  function customSpan(item) {
+    var n = Number(item && item.span);
+    return n === Math.round(n) && n >= MIN_SPAN && n <= MAX_SPAN ? n : 0;
+  }
+  function customRatio(item) {
+    var r = Number(item && item.ratio);
+    return isFinite(r) && r >= MIN_RATIO && r <= MAX_RATIO ? Math.round(r * 100) / 100 : 0;
+  }
+
   function tileSize(item) {
     var s = item && typeof item.size === 'string' ? item.size : '';
     if (SIZES.indexOf(s) !== -1) return s;
@@ -358,6 +375,11 @@
     var classes = ['n350-tile', hasImage ? 'n350-tile--image' : 'n350-tile--text'];
     if (item.featured) classes.push('n350-tile--featured');
     classes.push('n350-size-' + tileSize(item));
+    var span = customSpan(item);
+    var ratio = customRatio(item);
+    if (span) classes.push('n350-span-' + span);
+    if (ratio) classes.push('n350-custom-h');
+    var styleAttr = ratio ? ' style="--n350-ratio: ' + ratio + '"' : '';
 
     var media = hasImage
       ? '<span class="n350-media"><img src="' + escapeHtml(imageUrl.toString()) + '" alt="' +
@@ -373,7 +395,7 @@
       : '';
 
     return (
-      '<li class="' + classes.join(' ') + '">' +
+      '<li class="' + classes.join(' ') + '"' + styleAttr + '>' +
         '<details class="n350-details">' +
           '<summary class="n350-summary">' +
             media +
@@ -622,6 +644,11 @@
     var imageBlock = imageLink && imageUrl
       ? '<a href="' + esc(imageLink) + '" target="_blank" style="display:block;text-decoration:none;">' + image + '</a>'
       : image;
+    // A small note above the board: the picture is one link to this issue on the website.
+    if (imageLink && imageUrl) {
+      imageBlock = '<p style="margin:0 0 10px;font-family:' + FONT + ';font-size:14px;line-height:1.4;color:#4B4F5A;text-align:center;">' +
+        'Click any tile on the news board to read this issue on our website.</p>\n' + imageBlock;
+    }
     var button = buttonUrl
       ? '<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">\n' +
         '<tr><td align="center" bgcolor="#4254B0" style="border-radius:999px;background:#4254B0;">' +
@@ -680,6 +707,10 @@
     validate: validate,
     tagUrl: tagUrl,
     SIZES: SIZES,
+    customSpan: customSpan,
+    customRatio: customRatio,
+    SPAN_LIMITS: [MIN_SPAN, MAX_SPAN],
+    RATIO_LIMITS: [MIN_RATIO, MAX_RATIO],
     tileSize: tileSize,
     slugify: slugify,
     escapeHtml: escapeHtml,
