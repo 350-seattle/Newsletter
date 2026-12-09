@@ -73,6 +73,7 @@ function doPost(e) {
     }
     if (body.action === 'publish') return json_(publishBoard_(body, user));
     if (body.action === 'publishDraft') return json_(publishBoard_(body, user, true));
+    if (body.action === 'findIssue') return json_(findIssue_(body));
     // Setup and reminders page (Admin.gs).
     if (typeof handleAdmin_ === 'function') {
       var adminReply = handleAdmin_(body.action, body, user);

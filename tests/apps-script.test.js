@@ -174,3 +174,12 @@ test('live posts and drafts are never deleted; a refused delete still publishes'
   assert.equal(r.ok, true, 'publishing carries on');
   assert.match(r.url, /dec-26-newsletter-2\/$/, 'WordPress adds -2 when the Trash still holds the address');
 });
+
+test('findIssue looks up this issue on the website without changing anything', () => {
+  const { post, site } = backend({ posts: [{ id: 90, slug: 'dec-26-newsletter', status: 'publish', categories: [16], link: 'https://350seattle.org/2026/12/09/dec-26-newsletter/' }] });
+  const r = post({ action: 'findIssue', slug: 'dec-26-newsletter' });
+  assert.deepEqual([r.ok, r.found, r.url, r.status, r.postId], [true, true, 'https://350seattle.org/2026/12/09/dec-26-newsletter/', 'publish', 90]);
+  assert.equal(post({ action: 'findIssue', slug: 'jan-27-newsletter' }).found, false);
+  assert.equal(post({ action: 'findIssue', slug: 'Bad Slug!' }).ok, false);
+  assert.ok(site.requests.every((q) => q.method === 'get'), 'read only');
+});

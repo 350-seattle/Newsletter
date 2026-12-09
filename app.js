@@ -1151,6 +1151,7 @@
     $('#publish-signin-note').hidden = signedIn() || (state.demo && !samplePublishesForReal());
 
     var draft = !!state.publishedUrl && state.publishedStatus === 'draft';
+    $('#found-box').hidden = !!state.publishedUrl || state.demo;
     if (state.publishedUrl) {
       $('#publish-result').hidden = false;
       $('#published-url').value = state.publishedUrl;
@@ -1255,6 +1256,68 @@
       setBusy(btn, false);
       renderShare();
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Already published? The builder only learns the address from its own
+  // Publish reply. If the issue went up another way (pasted into WordPress,
+  // or the reply never arrived), it asks the Apps Script to look for the
+  // issue's post (by its address, in the Newsletters category), or takes
+  // a pasted link. Runs by itself on entering this step when signed in.
+  // ------------------------------------------------------------------
+  var checkingSite = false;
+  function foundOnSite(url, status, how) {
+    var draft = isDraft(url, status);
+    state.publishedUrl = url;
+    state.publishedStatus = draft ? 'draft' : 'publish';
+    save();
+    renderShare();
+    showMessage('success', (how === 'pasted' ? 'Using the link you pasted. ' : 'Found this issue on the website. ') +
+      (draft ? 'It\'s a draft there, so the email\'s image link waits until it\'s published.'
+        : 'Its link is below, and the image link for the email is ready in B. Publishing again updates the same post.'));
+    $('#published-url').focus();
+  }
+
+  function checkWebsite(auto) {
+    if (state.demo || state.publishedUrl || !hasData() || checkingSite) return;
+    if (!signedIn()) {
+      if (!auto) { showMessage('error', MSG.signInAgain); updateSignInUi(); }
+      return;
+    }
+    var btn = $('#check-site-btn');
+    checkingSite = true;
+    if (!auto) setBusy(btn, true, 'Checking…');
+    callScript({ action: 'findIssue', idToken: credential.idToken, slug: state.issue.slug }).then(function (data) {
+      if (state.publishedUrl) return;
+      if (data.found === true && typeof data.url === 'string' && N350.isHttpUrl(data.url)) {
+        foundOnSite(data.url, data.status, 'found');
+      } else if (!auto) {
+        showMessage('warning', 'This issue isn\'t on the website yet (looked for the address "' + state.issue.slug + '" in Newsletters). If you published it under another address, paste its link below.');
+      }
+    }).catch(function (err) {
+      if (auto) return;
+      var msg = asUserError(err);
+      if (/wasn.t recognized/i.test(msg)) msg = 'The Apps Script can\'t look up issues yet. Update Wordpress.gs and Api.gs and deploy a new version (see README), or paste the issue\'s link below.';
+      showMessage('error', msg);
+    }).then(function () {
+      checkingSite = false;
+      if (!auto) setBusy(btn, false);
+    });
+  }
+
+  function useManualUrl() {
+    var input = $('#manual-url');
+    var value = String(input.value || '').trim();
+    var host = '';
+    try { host = new URL(value).hostname.toLowerCase(); } catch (e) { host = ''; }
+    var site = String(CONFIG.EMAIL_DOMAIN || '350seattle.org').toLowerCase();
+    if (!N350.isHttpsUrl(value) || N350.containsEmail(value) || !(host === site || host.slice(-(site.length + 1)) === '.' + site)) {
+      showMessage('error', 'That isn\'t a link on the 350 website. Paste the issue\'s full address, starting with https://' + site + '/');
+      input.focus();
+      return;
+    }
+    input.value = '';
+    foundOnSite(value, 'publish', 'pasted');
   }
 
   // ------------------------------------------------------------------
@@ -1615,7 +1678,7 @@
     if (n === 2) { updateSignInUi(); loadSheetFrame(); }
     if (n === 3) { fillRecap(); renderArrangeList(); renderPreview('#preview-arrange', false); }
     if (n === 4) renderCheck();
-    if (n === 5) renderShare();
+    if (n === 5) { renderShare(); checkWebsite(true); }
     renderSteps();
     $('.nb-steps-nav').hidden = currentView !== 'steps' || n === 1;
     if (currentView !== 'steps') {
@@ -2076,6 +2139,9 @@
     $('#arrange-list').addEventListener('click', onArrangeClick);
     $('#arrange-list').addEventListener('change', onArrangeChange);
     $('#publish-btn').addEventListener('click', askToPublish);
+    $('#check-site-btn').addEventListener('click', function () { checkWebsite(false); });
+    $('#manual-url-btn').addEventListener('click', useManualUrl);
+    $('#manual-url').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); useManualUrl(); } });
     $('#confirm-dialog').addEventListener('close', onDialogClose);
     $('#png-btn').addEventListener('click', makePng);
     $('#email-btn').addEventListener('click', copyEmail);

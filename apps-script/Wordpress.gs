@@ -107,6 +107,22 @@ function publishBoard_(body, user, draftOnly) {
   }
 }
 
+/* ================================================================
+ * findIssue: is this issue already on the website? (read only)
+ * Lets the builder notice an issue that was published some other way, or
+ * whose publish reply never came back. Looks only in the Newsletters
+ * category, by the issue's address.
+ * ================================================================ */
+function findIssue_(body) {
+  var slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+  if (!slug || slug.length > WP.MAX_SLUG_CHARS || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw apiError_('The issue slug must be lowercase letters, numbers and hyphens only.', false);
+  }
+  var post = findPost_(wpConfig_(), slug);
+  if (!post || typeof post.link !== 'string' || !/^https?:\/\//i.test(post.link)) return { ok: true, found: false };
+  return { ok: true, found: true, url: post.link, status: post.status, postId: post.id };
+}
+
 // Saves the board as a Custom HTML block so WordPress leaves its markup alone.
 function wrapHtmlBlock_(html) {
   return '<!-- wp:html -->\n' + html + '\n<!-- /wp:html -->';

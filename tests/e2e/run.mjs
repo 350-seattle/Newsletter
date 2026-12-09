@@ -1775,6 +1775,55 @@ try {
   record(24, 'Arrange: drag a tile corner (or arrow keys) to resize', false, String(e && e.stack || e));
 }
 
+// ============================================================= CHECK 25
+// Published outside the builder: on the publish step the builder asks the
+// website and picks up the issue's link; or a pasted link is used.
+try {
+  const notes = {};
+  const LIVE = 'https://350seattle.org/2026/12/09/dec-26-newsletter/';
+  async function toPublishStep(overrides) {
+    const fake = SetupFake.create({ state: SetupFake.sampleState(ADMIN_EMAIL) });
+    const page = await newPage({ mock: setupMock(fake, overrides) });
+    await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+    await signInHere(page);
+    await page.waitForFunction(() => document.getElementById('home-new-issue'), { timeout: 10000 });
+    await page.click('#home-new-issue');
+    await waitStep(page, 2);
+    await page.click('#load-btn');
+    await waitStep(page, 3);
+    await page.click('.nb-step[data-step="5"]');
+    await waitStep(page, 5);
+    return page;
+  }
+  // 1. Found automatically
+  const p1 = await toPublishStep({ findIssue: { ok: true, found: true, url: LIVE, status: 'publish', postId: 90 } });
+  await p1.waitForFunction(() => !document.getElementById('publish-result').hidden, { timeout: 10000 });
+  notes.autoFound = await p1.evaluate((u) => document.getElementById('published-url').value === u &&
+    document.getElementById('found-box').hidden && /Found this issue on the website/.test(document.getElementById('messages').textContent), LIVE);
+  notes.emailLinkReady = await p1.evaluate(() => !document.getElementById('preview-link-row').hidden && /utm_content=preview-image/.test(document.getElementById('preview-link').value));
+  notes.askedOnce = countOf(p1, 'findIssue', (b) => b.slug && b.idToken) === 1;
+  await p1.browserContext().close();
+  // 2. Not found: "Check the website" says so; a pasted link is used; a link elsewhere is refused
+  const p2 = await toPublishStep({ findIssue: { ok: true, found: false } });
+  await sleep(800);
+  notes.boxShown = await p2.evaluate(() => !document.getElementById('found-box').hidden && document.getElementById('publish-result').hidden);
+  await p2.click('#manual-url');
+  await p2.keyboard.type('https://example.com/not-ours/');
+  await p2.keyboard.press('Enter');
+  notes.refusesOtherSites = await p2.evaluate(() => /isn.t a link on the 350 website/.test(document.getElementById('messages').textContent) && document.getElementById('publish-result').hidden);
+  await p2.$eval('#manual-url', (i) => { i.value = ''; });
+  await p2.type('#manual-url', LIVE);
+  await p2.click('#manual-url-btn');
+  notes.pasted = await p2.evaluate((u) => document.getElementById('published-url').value === u && document.getElementById('found-box').hidden &&
+    JSON.parse(sessionStorage.getItem('n350-arrangement')).publishedUrl === u, LIVE);
+  await p2.browserContext().close();
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(25, 'Published elsewhere: builder finds the issue on the website, or takes a pasted link', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'found automatically on the publish step (email image link ready); pasted link used; links off the 350 site refused');
+} catch (e) {
+  record(25, 'Published elsewhere: builder finds the issue on the website, or takes a pasted link', false, String(e && e.stack || e));
+}
+
 await browser.close();
 server.close();
 results.sort((a, b) => a.n - b.n);

@@ -253,3 +253,11 @@ Owner: test issue published Dec 3, deleted, then publishing again for a demo did
 Owner chose: keep addresses in blurb text ("If they are asking for emails their email is essentially public because of the size of the org").
 - [x] render-board sanitizeItems: addresses in headline, summary, blurb, link label and picture description are kept and published (no warning). Still removed: any contact/email column (the Form's Contact Email is never read anyway), team, category, id, link and picture addresses (and mailto: links), the volunteer's week summary, and server error text.
 - [x] Tests: render tests updated (written addresses kept; contact fields/links still removed); check 8 still proves the planted contact field never reaches the page. Unit 91/91, browser 24/24. README troubleshooting row updated.
+
+### Done: the builder notices an issue published outside it (2026-12-09)
+Owner: "I published the newsletter on the site, but the builder did not update to recognize this"
+- [x] Cause: the builder only learned the post's link from its own Publish button.
+- [x] Wordpress.gs findIssue_ + Api.gs route "findIssue": read-only lookup of this issue's address in the Newsletters category (published, draft, pending, private, scheduled). Changes nothing on the website.
+- [x] app.js: on entering step 4 (signed in, not demo, not already known) the builder checks the website and, if found, shows the link, Draft label and email image link. "Check the website" button to check again; a paste-a-link box (https on 350seattle.org only) as a fallback.
+- [x] Tests: unit 92/92; browser 25/25 (new check 25: found automatically, pasted link used, links off the 350 site refused).
+- [ ] Owner: re-paste Wordpress.gs and Api.gs, deploy a New version.

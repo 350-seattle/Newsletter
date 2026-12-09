@@ -789,6 +789,16 @@ main.nb-wrap {
   font-weight: 400;
 }
 
+.nb-found {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--nb-line);
+}
+
+.nb-found .nb-label {
+  margin-top: 14px;
+}
+
 .nb-item-asked {
   font-size: 0.85rem;
   color: var(--nb-muted, #4A4A4A);

@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Newsletter Builder · 350 Seattle</title>
   <meta name="description" content="Turn approved newsletter blurbs into the 350 Seattle news board, check it, and publish it.">
-  <link rel="stylesheet" href="styles/app.css?v=2026-12-09d">
+  <link rel="stylesheet" href="styles/app.css?v=2026-12-09e">
   <style id="n350-fonts"></style>
 </head>
 <body class="nb-app">
@@ -145,6 +145,16 @@
           <p class="nb-help" id="publish-note"></p>
           <p class="nb-help" id="publish-signin-note" hidden>You'll be asked to sign in with your 350 email first.</p>
           <button type="button" class="nb-btn" id="publish-btn">Publish to website…</button>
+          <div class="nb-found" id="found-box" hidden>
+            <p class="nb-help" id="found-note">Already published this issue another way? The builder can look for it on the website, or you can paste its link.</p>
+            <button type="button" class="nb-btn nb-btn--secondary" id="check-site-btn">Check the website</button>
+            <label class="nb-label" for="manual-url">Or paste the published issue's web address</label>
+            <div class="nb-copy-row">
+              <input class="nb-input" id="manual-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="manual-url-help">
+              <button type="button" class="nb-btn nb-btn--secondary" id="manual-url-btn">Use this link</button>
+            </div>
+            <p class="nb-help" id="manual-url-help">A link on the 350 website, starting with https://</p>
+          </div>
           <div id="publish-result" class="nb-result" hidden>
             <label class="nb-label" for="published-url"><span id="published-label-text">The board is published at</span> <span class="nb-badge nb-badge--draft" id="draft-badge" hidden>Draft</span></label>
             <div class="nb-copy-row">
@@ -304,12 +314,12 @@
   <!-- Off-screen area used to draw the preview image -->
   <div id="png-stage" class="nb-png-stage" aria-hidden="true"></div>
 
-  <script src="config.js?v=2026-12-09d"></script>
-  <script src="render-board.js?v=2026-12-09d"></script>
+  <script src="config.js?v=2026-12-09e"></script>
+  <script src="render-board.js?v=2026-12-09e"></script>
   <script src="vendor/html-to-image-1.11.11.js"></script>
-  <script src="setup-helpers.js?v=2026-12-09d"></script>
-  <script src="setup.js?v=2026-12-09d"></script>
-  <script src="home.js?v=2026-12-09d"></script>
-  <script src="app.js?v=2026-12-09d"></script>
+  <script src="setup-helpers.js?v=2026-12-09e"></script>
+  <script src="setup.js?v=2026-12-09e"></script>
+  <script src="home.js?v=2026-12-09e"></script>
+  <script src="app.js?v=2026-12-09e"></script>
 </body>
 </html>
