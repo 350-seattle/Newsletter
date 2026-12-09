@@ -1656,7 +1656,7 @@ try {
 
 
 // ============================================================= CHECK 23
-// Setup: the Form gets the "Preferred Tile Size" question from a button.
+// Setup: no button for the tile size question; it says to add it in Apps Script.
 try {
   const notes = {};
   const state = SetupFake.sampleState(ADMIN_EMAIL);
@@ -1667,20 +1667,15 @@ try {
   await signInHere(page);
   await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
   await page.click('#setup-link');
-  await page.waitForSelector('#form-add-size', { timeout: 10000 });
-  notes.offered = await page.evaluate(() => /Preferred Tile Size/.test(document.getElementById('form-size-state').textContent));
-  await tabTo(page, (f) => f.id === 'form-add-size', 'add the tile size question');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => !document.getElementById('form-add-size') && /asks teams for a preferred tile size/.test(document.getElementById('form-size-state').textContent), { timeout: 10000 });
-  notes.added = countOf(page, 'addSizeQuestion') === 1;
-  notes.focus = await page.evaluate(() => document.activeElement && document.activeElement.id === 'form-size-state');
-  notes.statusSaid = await page.evaluate(() => /Added the tile size question/.test(document.querySelector('#sec-form').textContent));
+  await page.waitForSelector('#form-size-state', { timeout: 10000 });
+  notes.noButton = await page.evaluate(() => !document.getElementById('form-add-size'));
+  notes.pointsToAppsScript = await page.evaluate(() => /run addSizeQuestion in Apps Script/.test(document.getElementById('form-size-state').textContent));
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
-  record(23, 'Setup: add the Preferred Tile Size question to the Form', failed.length === 0,
-    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'offered when missing, added by keyboard, sent once, focus moved to the result');
+  record(23, 'Setup: tile size question is added in Apps Script, not the builder', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'no button; the Form section says to run addSizeQuestion in Apps Script');
   await page.browserContext().close();
 } catch (e) {
-  record(23, 'Setup: add the Preferred Tile Size question to the Form', false, String(e && e.stack || e));
+  record(23, 'Setup: tile size question is added in Apps Script, not the builder', false, String(e && e.stack || e));
 }
 
 await browser.close();

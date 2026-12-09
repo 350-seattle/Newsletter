@@ -231,12 +231,6 @@
           return { ok: true, url: st.form.url, warnings: [] };
         }
 
-        case 'addSizeQuestion':
-          if (!st.form.exists) return fail('There is no Form yet.');
-          var added = st.form.sizeQuestion !== true;
-          st.form.sizeQuestion = true;
-          return { ok: true, added: added, warnings: [] };
-
         case 'setFormOpen':
           if (!st.form.exists) return fail('There is no Form yet.');
           st.form.accepting = body.open === true;

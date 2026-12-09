@@ -86,7 +86,6 @@ function handleAdmin_(action, body, user) {
     case 'saveTeams': return adminSaveTeams_(body.teams);
     case 'saveSections': return adminSaveSections_(body.sections);
     case 'createForm': return adminCreateForm_();
-    case 'addSizeQuestion': return withLock_(function () { return adminAddSizeQuestion_(); });
     case 'setFormOpen': return adminSetFormOpen_(body.open === true);
     case 'reminderPreview': return adminReminderPreview_(body.kind);
     case 'sendReminders': return withLock_(function () { return adminSendReminders_(body.kind, body.force === true, 'by hand'); });
@@ -437,7 +436,9 @@ function adminCreateForm_() {
   }
   // Added after the response tab is set up, so its column lands after the
   // Status/Approved/Sent/Editor Notes columns instead of under them.
-  addSizeQuestion_(form, warnings);
+  try { addSizeQuestion_(form, warnings); } catch (e) {
+    warnings.push('The tile size question couldn\'t be added. Run addSizeQuestion in Apps Script to add it.');
+  }
   writeFormLinks_(ss, form);
   return { ok: true, url: form.getPublishedUrl(), warnings: warnings };
 }
@@ -474,19 +475,28 @@ function addSizeQuestion_(form, warnings) {
   return true;
 }
 
-function adminAddSizeQuestion_() {
-  var form = linkedForm_(getSpreadsheet_());
-  if (!form) throw apiError_('There is no Form yet, or this script can\'t open it.', false);
-  var warnings = [];
-  var added = addSizeQuestion_(form, warnings);
-  return { ok: true, added: added, warnings: warnings };
-}
-
-// Run once from the Apps Script editor to add the question to an existing Form
-// (the Setup page has the same button).
+/**
+ * Adds the "Preferred Tile Size" question (with a picture of each size) to
+ * the newsletter Form. Run it yourself: in the Apps Script editor pick
+ * addSizeQuestion in the function menu and click Run, or use the Sheet's
+ * Newsletter Setup menu > "Add the tile size question to the Form".
+ * Safe to run again: it never adds the question twice.
+ */
 function addSizeQuestion() {
-  var r = adminAddSizeQuestion_();
-  Logger.log(r.added ? 'Added the Preferred Tile Size question.' + (r.warnings.length ? ' ' + r.warnings.join(' ') : '') : 'The Form already has it.');
+  var form = linkedForm_(getSpreadsheet_());
+  var message;
+  if (!form) {
+    message = 'Couldn\'t find the newsletter Form. Create it first (Newsletter Setup > Create the Form), then run this again.';
+  } else {
+    var warnings = [];
+    var added = addSizeQuestion_(form, warnings);
+    message = added
+      ? 'Added the Preferred Tile Size question to the end of the Form, with a picture of each size.' + (warnings.length ? ' ' + warnings.join(' ') : '')
+      : 'The Form already has the Preferred Tile Size question. Nothing was changed.';
+  }
+  Logger.log(message);
+  try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* run from the editor: the log shows it */ }
+  return message;
 }
 
 function adminSetFormOpen_(open) {

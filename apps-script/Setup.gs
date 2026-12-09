@@ -71,6 +71,10 @@ function addSetupMenu_(ui) {
   if (typeof markApprovedAsSent === 'function') {
     menu.addSeparator().addItem('Mark approved blurbs as sent', 'markApprovedAsSent');
   }
+  // addSizeQuestion lives in Admin.gs.
+  if (typeof addSizeQuestion === 'function') {
+    menu.addItem('Add the tile size question to the Form', 'addSizeQuestion');
+  }
   menu.addToUi();
 }
 

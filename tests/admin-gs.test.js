@@ -358,13 +358,12 @@ test('every reminder is kept: the log only grows, keeps old rows, and is protect
   assert.equal(b.post('adminState').reminders.log.length, 20, 'Setup shows the latest 20');
 });
 
-test('the Form gets a Preferred Tile Size question with a picture of each size, once', () => {
+test('addSizeQuestion (run in Apps Script) adds the question with a picture of each size, once', () => {
   const b = backend();
   assert.equal(b.post('adminState').form.sizeQuestion, false);
-  const r = b.post('addSizeQuestion');
-  assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(r.added, true);
-  assert.deepEqual(r.warnings, []);
+  assert.equal(b.post('addSizeQuestion').ok, false, 'not something the builder can ask for');
+  assert.equal(b.form.added.length, 0);
+  assert.match(b.sandbox.addSizeQuestion(), /^Added the Preferred Tile Size question/);
   const kinds = b.form.added.map((a) => a.kind + ':' + a.title);
   assert.deepEqual(kinds, ['section:How big should your tile be?', 'image:Small', 'image:Standard', 'image:Wide', 'image:Full width', 'choice:Preferred Tile Size']);
   assert.deepEqual(b.images.urls, ['small', 'standard', 'wide', 'full'].map((k) => 'https://350-seattle.github.io/Newsletter/form-examples/size-' + k + '.png'));
@@ -372,16 +371,14 @@ test('the Form gets a Preferred Tile Size question with a picture of each size, 
   assert.deepEqual(q.choices, ['Small', 'Standard', 'Wide', 'Full width']);
   assert.equal(q.required, false, 'teams can skip it');
   assert.equal(b.post('adminState').form.sizeQuestion, true);
-  assert.equal(b.post('addSizeQuestion').added, false, 'not added twice');
+  assert.match(b.sandbox.addSizeQuestion(), /already has/, 'not added twice');
   assert.equal(b.form.added.length, 6);
 });
 
 test('if the pictures can\'t be fetched, the question is still added, with a warning', () => {
   const b = backend();
   b.images.fail = true;
-  const r = b.post('addSizeQuestion');
-  assert.equal(r.added, true);
-  assert.match(r.warnings[0], /pictures couldn't be added/);
+  assert.match(b.sandbox.addSizeQuestion(), /pictures couldn't be added/);
   assert.deepEqual(b.form.added.map((a) => a.kind), ['section', 'choice']);
 });
 

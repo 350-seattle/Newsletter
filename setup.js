@@ -391,19 +391,7 @@
       if (f.sizeQuestion === true) {
         c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'The Form asks teams for a preferred tile size (Small, Standard, Wide or Full width), with a picture of each. In Arrange, each tile starts at the size its team asked for.' }));
       } else if (f.sizeQuestion === false) {
-        c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'Ask teams how big their tile should be: this adds a "Preferred Tile Size" question to the end of the Form, with a picture of each size. Teams can skip it.' }));
-        c.appendChild(button('form-add-size', 'Add the tile size question', 'nb-btn--secondary', function () {
-          var btn = this;
-          run(btn, 'sec-form', 'Adding the question…', 'addSizeQuestion').then(function (r) {
-            if (!r.reply) return;
-            data.form.sizeQuestion = true;
-            renderForm();
-            var w = r.reply.warnings || [];
-            status('sec-form', 'Added the tile size question to the Form.' + (w.length ? ' ' + w.join(' ') : ''), w.length ? 'warn' : 'ok');
-            var s = byId('form-size-state');
-            if (s) { s.setAttribute('tabindex', '-1'); s.focus(); }
-          });
-        }));
+        c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'The Form doesn\'t ask for a preferred tile size yet. To add the question, run addSizeQuestion in Apps Script (or use the Sheet\'s Newsletter Setup menu).' }));
       }
     }
 
