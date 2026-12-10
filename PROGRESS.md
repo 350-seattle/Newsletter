@@ -277,3 +277,10 @@ Owner: EveryAction refused the HTML email: "Unsubscribe link is required" and "O
 - [x] {{UnsubscribeLink}} is from Bonterra's help center (Understanding Targeted Email). {{OrganizationAddress}} is unconfirmed: if EveryAction still complains, copy the exact code from its merge field menu into config.js.
 - [x] Tests: unit 95/95; browser 26/26.
 - [ ] Owner: confirm EveryAction accepts the email.
+
+### Done: "Other" always on the Form's team list (2026-12-10)
+Owner: "Add an other option to the teams list that is always there."
+- [x] Admin.gs: teamChoices_ puts "Other" last (never twice); saving teams keeps it. ensureOtherQuestion_ adds the optional "Team or group name (if you chose Other)" right after Team Name (once). addOtherTeam() runs from the editor or the Sheet menu (Setup.gs) for the existing Form. New Forms (Setup.gs addQuestions_, refreshFormChoices) include it.
+- [x] Api.gs: optional column; a response with team "Other" uses the written name on its tile.
+- [x] Tests: unit 97/97.
+- [ ] Owner: re-paste Admin.gs, Api.gs, Setup.gs; deploy a New version; run addOtherTeam once.

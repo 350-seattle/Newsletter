@@ -94,14 +94,17 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     setAcceptingResponses(v) { this.accepting = v; },
     added: [],
     getItems(type) {
-      const listItems = Object.keys(lists).map((t) => ({ getTitle: () => t, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); } }) }));
-      return type ? listItems : listItems.concat(this.added.map((a) => ({ getTitle: () => a.title })));
+      const listItems = Object.keys(lists).map((t, i) => ({ getTitle: () => t, getIndex: () => i, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); }, getChoices: () => lists[t].map((v) => ({ getValue: () => v })) }) }));
+      const added = this.added.map((a) => ({ getTitle: () => a.title, kind: a.kind }));
+      if (type === 'TEXT') return added.filter((a) => a.kind === 'text');
+      return type ? listItems : listItems.concat(added);
     },
     item(kind) {
       const a = { kind, title: '', help: '', image: null, choices: [], required: null };
       const api = {
         setTitle: (t) => { a.title = t; return api; }, setHelpText: (t) => { a.help = t; return api; },
         setImage: (b) => { a.image = b; return api; }, setAlignment: () => api, setWidth: () => api,
+        getIndex: () => 100 + this.added.indexOf(a),
         createChoice: (v) => v, setChoices: (c) => { a.choices = JSON.parse(JSON.stringify(c)); return api; }, setRequired: (r) => { a.required = r; return api; }
       };
       this.added.push(a);
@@ -109,7 +112,10 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     },
     addSectionHeaderItem() { return this.item('section'); },
     addImageItem() { return this.item('image'); },
-    addMultipleChoiceItem() { return this.item('choice'); }
+    addMultipleChoiceItem() { return this.item('choice'); },
+    addTextItem() { return this.item('text'); },
+    moved: [],
+    moveItem(from, to) { this.moved.push([from, to]); }
   };
   const images = { fail: false, urls: [] };
   const props = { CLIENT_ID, SHEET_ID: 'sheet-id', WP_URL: 'https://350seattle.org', WP_USER: 'newsletter', WP_APP_PASSWORD: 'xxxx' };
@@ -130,7 +136,7 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET' }, openById: () => ss, getActive: () => ss, flush() {} },
-    FormApp: { ItemType: { LIST: 'LIST' }, Alignment: { CENTER: 'CENTER' }, openByUrl: () => form, openById: () => form },
+    FormApp: { ItemType: { LIST: 'LIST', TEXT: 'TEXT' }, Alignment: { CENTER: 'CENTER' }, openByUrl: () => form, openById: () => form },
     MailApp: { sendEmail: (m) => { mail.push(m); }, getRemainingDailyQuota: () => quota - mail.length },
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
@@ -216,7 +222,7 @@ test('saveTeams writes the Teams tab, keeps other columns, and updates the Form'
   ]);
   assert.deepEqual(rows[4].slice(0, 4), ['', '', '', ''], 'the old fourth team is cleared');
   assert.equal(rows[4][4], '=FORMULA', 'column E is left alone');
-  assert.deepEqual(b.lists['Team Name'], ['Climate Justice', 'Transportation'], 'the Form lists active teams only');
+  assert.deepEqual(b.lists['Team Name'], ['Climate Justice', 'Transportation', 'Other'], 'the Form lists active teams only, then Other');
 });
 
 test('saveTeams refuses a bad email without repeating it', () => {
@@ -419,4 +425,37 @@ test('leads separated by semicolons are separate people, each emailed; odd entri
   teams.rows[2][2] = 'ben at example';
   const p2 = b.post('reminderPreview', { kind: 'first' });
   assert.ok(p2.skipped.some((x) => x.team === 'Civic Action Team' && /isn't a complete email address/.test(x.reason)));
+});
+
+test('"Other" is always the last team on the Form, with a write-in question after Team Name', () => {
+  const b = backend();
+  b.post('saveTeams', { teams: [
+    { name: 'other', leadNames: '', leadEmails: '', active: true },
+    { name: 'Climate Justice', leadNames: 'Ana', leadEmails: 'ana@example.org', active: true }
+  ] });
+  assert.deepEqual(b.lists['Team Name'], ['Climate Justice', 'Other'], 'never twice');
+  const texts = b.form.added.filter((a) => a.kind === 'text');
+  assert.equal(texts.length, 1);
+  assert.equal(texts[0].title, 'Team or group name (if you chose Other)');
+  assert.equal(texts[0].required, false);
+  assert.deepEqual(b.form.moved[0], [100, 1], 'moved right after Team Name');
+  b.post('saveTeams', { teams: [{ name: 'Art Builds', leadNames: 'Bo', leadEmails: 'bo@example.org', active: true }] });
+  assert.deepEqual(b.lists['Team Name'], ['Art Builds', 'Other']);
+  assert.equal(b.form.added.filter((a) => a.kind === 'text').length, 1, 'the question is added once');
+});
+
+test('addOtherTeam can be run from Apps Script; items use the written team name for Other', () => {
+  const b = backend();
+  const msg = b.sandbox.addOtherTeam();
+  assert.match(msg, /last Team Name choice/);
+  assert.deepEqual(b.lists['Team Name'], ['Climate Justice', 'Civic Action Team', 'Art Builds', 'Other']);
+  const sh = b.tab('Form Responses 1');
+  const teamCol = sh.rows[0].indexOf('Team Name');
+  sh.rows[0].push('Team or group name (if you chose Other)');
+  sh.rows[2][teamCol] = 'Other';
+  sh.rows[2][sh.rows[0].length - 1] = 'Rainier Beach Neighbors';
+  const first = b.post('items').items[0];
+  assert.equal(first.team, 'Rainier Beach Neighbors');
+  sh.rows[2][sh.rows[0].length - 1] = '';
+  assert.equal(b.post('items').items[0].team, 'Other');
 });

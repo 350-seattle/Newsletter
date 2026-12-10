@@ -75,6 +75,10 @@ function addSetupMenu_(ui) {
   if (typeof addSizeQuestion === 'function') {
     menu.addItem('Add the tile size question to the Form', 'addSizeQuestion');
   }
+  // addOtherTeam lives in Admin.gs.
+  if (typeof addOtherTeam === 'function') {
+    menu.addItem('Add "Other" to the Form\'s team list', 'addOtherTeam');
+  }
   menu.addToUi();
 }
 
@@ -185,7 +189,7 @@ function refreshFormChoices() {
   var updated = [];
   form.getItems(FormApp.ItemType.LIST).forEach(function (item) {
     var title = item.getTitle();
-    if (title === 'Team Name') { item.asListItem().setChoiceValues(teams); updated.push('Team Name (' + teams.length + ')'); }
+    if (title === 'Team Name') { item.asListItem().setChoiceValues(teamChoices_(teams)); ensureOtherQuestion_(form, item); updated.push('Team Name (' + teams.length + ' + Other)'); }
     if (title === 'Category') { item.asListItem().setChoiceValues(cats); updated.push('Category (' + cats.length + ')'); }
   });
   ui.alert('Dropdowns refreshed', updated.length ? 'Updated: ' + updated.join(', ') + '.' :
@@ -196,7 +200,8 @@ function refreshFormChoices() {
  * Questions (titles must match exactly; the automation finds columns by title)
  * ================================================================ */
 function addQuestions_(form, teams, cats, warnings) {
-  form.addListItem().setTitle('Team Name').setChoiceValues(teams).setRequired(true);
+  var teamItem = form.addListItem().setTitle('Team Name').setChoiceValues(teamChoices_(teams)).setRequired(true);
+  ensureOtherQuestion_(form, teamItem);
 
   var email = form.addTextItem().setTitle('Contact Email')
     .setHelpText('Used only for follow-up. It is never published.').setRequired(true);

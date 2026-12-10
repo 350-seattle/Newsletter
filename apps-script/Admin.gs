@@ -30,6 +30,10 @@
 
 var ADMIN = {
   TEAMS_TAB: 'Teams',
+  // Always the last Team Name choice on the Form, with a write-in question
+  // right after it (a dropdown can't have its own write-in box).
+  OTHER_TEAM: 'Other',
+  OTHER_QUESTION: 'Team or group name (if you chose Other)',
   LISTS_TAB: 'Lists',
   SETTINGS_TAB: 'Settings',
   LOG_TAB: 'Reminder Log',
@@ -380,7 +384,12 @@ function addFormUpdate_(reply, ss, title, choices, what) {
     var done = false;
     form.getItems(FormApp.ItemType.LIST).forEach(function (item) {
       if (item.getTitle() !== title || !choices.length) return;
-      item.asListItem().setChoiceValues(choices);
+      if (title === 'Team Name') {
+        item.asListItem().setChoiceValues(teamChoices_(choices));
+        ensureOtherQuestion_(form, item);
+      } else {
+        item.asListItem().setChoiceValues(choices);
+      }
       done = true;
     });
     reply.formUpdated = done;
@@ -482,6 +491,49 @@ function addSizeQuestion_(form, warnings) {
  * Newsletter Setup menu > "Add the tile size question to the Form".
  * Safe to run again: it never adds the question twice.
  */
+/* ---------------- "Other" team ---------------- */
+// The Teams tab's teams, then "Other" last (never twice, whatever capitals).
+function teamChoices_(teams) {
+  var other = ADMIN.OTHER_TEAM.toLowerCase();
+  return (teams || []).filter(function (t) { return String(t).trim().toLowerCase() !== other; }).concat([ADMIN.OTHER_TEAM]);
+}
+
+// Adds the optional write-in question right after Team Name if it's missing.
+function ensureOtherQuestion_(form, teamItem) {
+  var has = form.getItems(FormApp.ItemType.TEXT).some(function (it) { return it.getTitle() === ADMIN.OTHER_QUESTION; });
+  if (has) return false;
+  var q = form.addTextItem().setTitle(ADMIN.OTHER_QUESTION)
+    .setHelpText('Only if you picked Other above. This name is shown on your tile.').setRequired(false);
+  if (teamItem) {
+    try { form.moveItem(q.getIndex(), teamItem.getIndex() + 1); } catch (e) { /* stays at the end */ }
+  }
+  return true;
+}
+
+// Run from the Apps Script editor (or the Sheet menu) to add "Other" to the
+// Form's Team Name dropdown now, plus the write-in question.
+function addOtherTeam() {
+  var form = linkedForm_(getSpreadsheet_());
+  var message;
+  if (!form) {
+    message = 'Couldn\'t find the newsletter Form. Create it first (Newsletter Setup > Create the Form), then run this again.';
+  } else {
+    var team = form.getItems(FormApp.ItemType.LIST).filter(function (it) { return it.getTitle() === 'Team Name'; })[0];
+    if (!team) {
+      message = 'The Form has no "Team Name" dropdown. Did someone rename the question?';
+    } else {
+      var list = team.asListItem();
+      var current = list.getChoices().map(function (c) { return c.getValue(); });
+      list.setChoiceValues(teamChoices_(current));
+      var added = ensureOtherQuestion_(form, team);
+      message = '"Other" is now the last Team Name choice.' + (added ? ' Added the question "' + ADMIN.OTHER_QUESTION + '" right after it.' : '');
+    }
+  }
+  Logger.log(message);
+  try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* run from the editor: the log shows it */ }
+  return message;
+}
+
 function addSizeQuestion() {
   var form = linkedForm_(getSpreadsheet_());
   var message;

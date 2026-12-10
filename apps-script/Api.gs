@@ -49,6 +49,7 @@ var API = {
     image: 'Image Link',
     imageAlt: 'Image Description',
     size: 'Preferred Tile Size',
+    otherTeam: 'Team or group name (if you chose Other)',
     approved: 'Approved',
     sent: 'Sent'
   }
@@ -130,7 +131,7 @@ function listItems_() {
   var col = columnIndexes_(values[0] || []);
   var missing = [];
   Object.keys(API.COLS).forEach(function (k) {
-    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'size' && k !== 'sent') missing.push(API.COLS[k]);
+    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'size' && k !== 'otherTeam' && k !== 'sent') missing.push(API.COLS[k]);
   });
   if (missing.length) throw apiError_('The Sheet is missing a column named: ' + missing.join(', ') + '.', false);
 
@@ -143,7 +144,7 @@ function listItems_() {
     if (!headline && !text_(row[col.blurb])) continue; // an empty row
     items.push({
       id: 'row-' + (r + 1),
-      team: text_(row[col.team]),
+      team: teamName_(text_(row[col.team]), col.otherTeam === undefined ? '' : text_(row[col.otherTeam])),
       category: text_(row[col.category]),
       headline: headline,
       summary: text_(row[col.summary]),
@@ -156,6 +157,12 @@ function listItems_() {
     });
   }
   return { ok: true, issue: issueInfo_(ss), items: items };
+}
+
+// "Other" on the Form: use the name written in the follow-up question.
+function teamName_(team, written) {
+  if (/^other$/i.test(team) && written) return written.slice(0, 80);
+  return team;
 }
 
 // The Form's "Preferred Tile Size" answer -> small | standard | wide | full ('' if none).
