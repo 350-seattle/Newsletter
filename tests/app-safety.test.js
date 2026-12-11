@@ -162,3 +162,12 @@ test('no secrets in the new files', () => {
     assert.ok(!/AKfycb|apps\.googleusercontent\.com|password\s*[:=]\s*['"][^'"]+/i.test(src));
   }
 });
+
+test('every browser script parses', () => {
+  const vm = require('vm');
+  for (const f of ['app.js', 'setup.js', 'setup-helpers.js', 'setup-fake.js', 'home.js', 'render-board.js', 'config.js']) {
+    const p = require('path').join(__dirname, '..', f);
+    if (!require('fs').existsSync(p)) continue;
+    assert.doesNotThrow(() => new vm.Script(require('fs').readFileSync(p, 'utf8'), { filename: f }), f);
+  }
+});

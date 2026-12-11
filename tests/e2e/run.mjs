@@ -1899,6 +1899,55 @@ try {
   record(26, 'Publish now or save as a draft; a draft published in WordPress is picked up', false, String(e && e.stack || e));
 }
 
+// ============================================================= CHECK 27
+// Who can send updates: Setup's Form section keeps an allowed list; the
+// builder says which approved updates were left out (never the address).
+try {
+  const notes = {};
+  const state = SetupFake.sampleState(ADMIN_EMAIL);
+  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true, sizeQuestion: true };
+  const fake = SetupFake.create({ state });
+  const page = await newPage({ width: 1280, mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await page.click('#setup-link');
+  await page.waitForSelector('#form-allowed', { timeout: 10000 });
+  notes.fieldShown = await page.evaluate(() => /350seattle\.org address/.test(document.getElementById('sec-form').textContent));
+  await page.type('#form-allowed', 'guest@elsewhere.example; not-an-email');
+  await page.click('#form-allowed-save');
+  notes.badRefused = /Fix the highlighted box/.test(await waitStatus(page, 'sec-form', /Fix|Saved/)) &&
+    await page.evaluate(() => document.getElementById('form-allowed').getAttribute('aria-invalid') === 'true') &&
+    countOf(page, 'saveSettings') === 0;
+  await page.$eval('#form-allowed', (i) => { i.value = ''; });
+  await page.type('#form-allowed', 'guest@elsewhere.example, Pat <pat@x.org>');
+  await page.click('#form-allowed-save');
+  notes.saved = /Saved\. Updates from 2 extra addresses/.test(await waitStatus(page, 'sec-form', /Saved|said/)) &&
+    countOf(page, 'saveSettings', (b) => b.settings && b.settings.allowedEmails === 'guest@elsewhere.example; pat@x.org') === 1;
+  await page.browserContext().close();
+
+  // The builder: approved updates from unknown senders are named, without the address
+  const reply = JSON.parse(JSON.stringify(sample));
+  reply.leftOut = [{ team: 'Rainier Beach Neighbors', headline: 'Block party' }];
+  const fake2 = SetupFake.create({ state: SetupFake.sampleState(ADMIN_EMAIL) });
+  const p2 = await newPage({ mock: setupMock(fake2, { items: Object.assign({ ok: true }, reply) }) });
+  await p2.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(p2);
+  await p2.waitForFunction(() => document.getElementById('home-new-issue'), { timeout: 10000 });
+  await p2.click('#home-new-issue');
+  await waitStep(p2, 2);
+  await p2.click('#load-btn');
+  await waitStep(p2, 3);
+  notes.leftOutShown = await p2.evaluate(() => /Left out "Block party" \(Rainier Beach Neighbors\)/.test(document.getElementById('messages').textContent) &&
+    /Who else can send updates/.test(document.getElementById('messages').textContent) && !/@/.test(document.getElementById('messages').textContent));
+  await p2.browserContext().close();
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(27, 'Who can send updates: allowed list in Setup; left-out updates named in the builder', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'bad address refused (nothing sent); list saved cleaned; builder names left-out updates without any address');
+} catch (e) {
+  record(27, 'Who can send updates: allowed list in Setup; left-out updates named in the builder', false, String(e && e.stack || e));
+}
+
 await browser.close();
 server.close();
 results.sort((a, b) => a.n - b.n);

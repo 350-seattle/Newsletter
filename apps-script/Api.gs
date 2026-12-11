@@ -50,6 +50,7 @@ var API = {
     imageAlt: 'Image Description',
     size: 'Preferred Tile Size',
     otherTeam: 'Team or group name (if you chose Other)',
+    contact: 'Contact Email',
     approved: 'Approved',
     sent: 'Sent'
   }
@@ -131,10 +132,14 @@ function listItems_() {
   var col = columnIndexes_(values[0] || []);
   var missing = [];
   Object.keys(API.COLS).forEach(function (k) {
-    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'size' && k !== 'otherTeam' && k !== 'sent') missing.push(API.COLS[k]);
+    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'size' && k !== 'otherTeam' && k !== 'contact' && k !== 'sent') missing.push(API.COLS[k]);
   });
   if (missing.length) throw apiError_('The Sheet is missing a column named: ' + missing.join(', ') + '.', false);
 
+  // Only updates from allowed addresses (see senderFilter_ in Admin.gs).
+  // The address itself is never sent to the builder.
+  var isAllowed = col.contact !== undefined && typeof senderFilter_ === 'function' ? senderFilter_(ss) : null;
+  var leftOut = [];
   var items = [];
   for (var r = 1; r < values.length; r++) {
     var row = values[r];
@@ -142,6 +147,10 @@ function listItems_() {
     if (col.sent !== undefined && isTrue_(row[col.sent])) continue;
     var headline = text_(row[col.headline]);
     if (!headline && !text_(row[col.blurb])) continue; // an empty row
+    if (isAllowed && !isAllowed(row[col.contact])) {
+      leftOut.push({ team: text_(row[col.team]).slice(0, 100), headline: headline.slice(0, 120) });
+      continue;
+    }
     items.push({
       id: 'row-' + (r + 1),
       team: teamName_(text_(row[col.team]), col.otherTeam === undefined ? '' : text_(row[col.otherTeam])),
@@ -156,7 +165,7 @@ function listItems_() {
       size: col.size === undefined ? '' : sizeKey_(row[col.size])
     });
   }
-  return { ok: true, issue: issueInfo_(ss), items: items };
+  return { ok: true, issue: issueInfo_(ss), items: items, leftOut: leftOut };
 }
 
 // "Other" on the Form: use the name written in the follow-up question.

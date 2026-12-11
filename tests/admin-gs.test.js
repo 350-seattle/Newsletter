@@ -69,8 +69,8 @@ function realSheet() {
     ],
     'Form Responses 1': [
       ['Timestamp', 'Team Name', 'Contact Email', 'Category', 'Headline', 'One-Sentence Summary', 'Blurb', 'Link', 'Image Link', 'Image Description', 'Status', 'Approved', 'Sent', 'Editor Notes'],
-      [new Date(Date.UTC(2026, 10, 4, 18)), 'Civic Action Team', 'submitter-one@private.example', 'Events', 'Old news', 's', 'b', 'https://a.org', '', '', '', 'Yes', 'Yes', ''],
-      [new Date(Date.UTC(2026, 11, 2, 18)), 'Climate Justice', 'submitter-two@private.example', 'Events', 'Rally Friday', 's', 'b', 'https://b.org', '', '', '', 'Yes', '', '']
+      [new Date(Date.UTC(2026, 10, 4, 18)), 'Civic Action Team', 'submitter-one@350seattle.org', 'Events', 'Old news', 's', 'b', 'https://a.org', '', '', '', 'Yes', 'Yes', ''],
+      [new Date(Date.UTC(2026, 11, 2, 18)), 'Climate Justice', 'submitter-two@350seattle.org', 'Events', 'Rally Friday', 's', 'b', 'https://b.org', '', '', '', 'Yes', '', '']
     ]
   };
 }
@@ -201,7 +201,7 @@ test('adminState reads the real Teams, Lists, Settings and Form', () => {
     ['Art Builds', 'Dee', '', true, false, ''],
     ['Book Club', 'Fay', 'fay@example.org', false, false, '']
   ]);
-  assert.ok(!JSON.stringify(s).includes('submitter-one@private.example') && !JSON.stringify(s).includes('submitter-two@private.example'), 'submitters\' contact emails are never read into the reply');
+  assert.ok(!JSON.stringify(s).includes('submitter-one@350seattle.org') && !JSON.stringify(s).includes('submitter-two@350seattle.org'), 'submitters\' contact emails are never read into the reply');
   assert.ok(!JSON.stringify(s).includes('/edit'), 'the Form edit link is never sent');
 });
 
@@ -458,4 +458,33 @@ test('addOtherTeam can be run from Apps Script; items use the written team name 
   assert.equal(first.team, 'Rainier Beach Neighbors');
   sh.rows[2][sh.rows[0].length - 1] = '';
   assert.equal(b.post('items').items[0].team, 'Other');
+});
+
+test('only updates from team leads, 350 addresses or the allowed list are used; addresses never sent', () => {
+  const b = backend();
+  const sh = b.tab('Form Responses 1');
+  const contact = sh.rows[0].indexOf('Contact Email');
+  sh.rows[2][contact] = 'Stranger <stranger@elsewhere.example>';
+  let r = b.post('items');
+  assert.equal(r.items.length, 0);
+  assert.deepEqual(r.leftOut, [{ team: 'Climate Justice', headline: 'Rally Friday' }]);
+  assert.ok(!JSON.stringify(r).includes('stranger@'), 'the address is never sent');
+  // A team lead's address counts (capitals ignored)
+  sh.rows[2][contact] = 'ANA@example.org';
+  assert.equal(b.post('items').items.length, 1);
+  // Allowed list, saved from Setup
+  sh.rows[2][contact] = 'guest@elsewhere.example';
+  assert.equal(b.post('items').items.length, 0);
+  const saved = b.post('saveSettings', { settings: { allowedEmails: 'guest@elsewhere.example, other@x.org' } });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.equal(saved.settings.allowedEmails, 'guest@elsewhere.example; other@x.org');
+  assert.equal(b.post('items').items.length, 1);
+  assert.equal(b.post('saveSettings', { settings: { allowedEmails: 'not an email' } }).ok, false);
+  // Reminders: an update from an unknown address doesn't count for its team
+  sh.rows[2][contact] = 'stranger@elsewhere.example';
+  b.post('saveSettings', { settings: { issueOpens: '2026-12-01' } });
+  const teams = b.post('adminState').teams;
+  assert.equal(teams.find((t) => t.name === 'Climate Justice').submitted, false);
+  sh.rows[2][contact] = 'someone@350seattle.org';
+  assert.equal(b.post('adminState').teams.find((t) => t.name === 'Climate Justice').submitted, true);
 });

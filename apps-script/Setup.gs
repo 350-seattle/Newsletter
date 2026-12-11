@@ -204,7 +204,7 @@ function addQuestions_(form, teams, cats, warnings) {
   ensureOtherQuestion_(form, teamItem);
 
   var email = form.addTextItem().setTitle('Contact Email')
-    .setHelpText('Used only for follow-up. It is never published.').setRequired(true);
+    .setHelpText(typeof CONTACT_HELP === 'string' ? CONTACT_HELP : 'Used only for follow-up. It is never published.').setRequired(true);
   validate_(email, 'Contact Email', warnings, function () {
     return FormApp.createTextValidation().setHelpText('Please enter a valid email address.').requireTextIsEmail().build();
   });

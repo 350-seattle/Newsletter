@@ -388,11 +388,40 @@
           byId('form-toggle').focus();
         });
       }));
+      // Who else can send updates (besides team leads and 350 addresses)
+      var s = data.settings || {};
+      c.appendChild(field({ id: 'form-allowed', label: 'Who else can send updates', textarea: true, rows: 3, spellcheck: false,
+        value: s.allowedEmails || '', onInput: function () { setDirty('sec-form', true); },
+        help: 'Anyone can open the Form, but an update is only used if the email address its sender typed belongs to a team lead (Teams below), a 350seattle.org address, or listed here. Add people from one-off groups who pick "Other". Separate addresses with semicolons.' }));
+      c.appendChild(el('div', { className: 'nb-setup-actions' }, [button('form-allowed-save', 'Save who can send updates', 'nb-btn--secondary', saveAllowed)]));
       if (f.sizeQuestion === true) {
         c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'The Form asks teams for a preferred tile size (Small, Standard, Wide or Full width), with a picture of each. In Arrange, each tile starts at the size its team asked for.' }));
       } else if (f.sizeQuestion === false) {
         c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'The Form doesn\'t ask for a preferred tile size yet. To add the question, run addSizeQuestion in Apps Script (or use the Sheet\'s Newsletter Setup menu).' }));
       }
+    }
+
+    function saveAllowed() {
+      var btn = this;
+      if (blocked(btn)) return;
+      var parsed = H.parseEmailList(byId('form-allowed').value);
+      if (parsed.invalidCount) {
+        fieldMessage('form-allowed', parsed.invalidCount === 1 ? 'One of these isn\'t a complete email address. Separate several with semicolons.'
+          : parsed.invalidCount + ' of these aren\'t complete email addresses. Separate several with semicolons.', 'error');
+        status('sec-form', 'Fix the highlighted box, then save again.', 'error');
+        byId('form-allowed').focus();
+        return;
+      }
+      fieldMessage('form-allowed', '');
+      var value = parsed.emails.join('; ');
+      run(btn, 'sec-form', 'Saving…', 'saveSettings', { settings: { allowedEmails: value } }).then(function (r) {
+        if (!r.reply) return;
+        data.settings = r.reply.settings || Object.assign(data.settings || {}, { allowedEmails: value });
+        setDirty('sec-form', false);
+        renderForm();
+        status('sec-form', parsed.emails.length ? 'Saved. Updates from ' + parsed.emails.length + ' extra address' + (parsed.emails.length === 1 ? '' : 'es') + ' will be used.' : 'Saved. Only team leads and 350seattle.org addresses can send updates.', 'ok');
+        byId('form-allowed-save').focus();
+      });
     }
 
     function createForm() {

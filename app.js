@@ -296,6 +296,16 @@
     next.issue = cleanIssue.issue;
     next.items = cleanItems.items;
     next.sourceWarnings = cleanIssue.warnings.concat(cleanItems.warnings);
+    // Approved updates the Sheet left out: sent from an address that isn't
+    // allowed. Only the team and headline come back (never the address).
+    if (Array.isArray(data.leftOut)) {
+      data.leftOut.slice(0, 50).forEach(function (o) {
+        var team = N350.removeEmails(String((o && o.team) || '')).slice(0, 100);
+        var headline = N350.removeEmails(String((o && o.headline) || '')).slice(0, 120);
+        next.sourceWarnings.push({ id: null, field: 'sender', message: 'Left out "' + (headline || 'an update') + '"' + (team ? ' (' + team + ')' : '') +
+          ': it was sent from an email address that isn\'t a team lead, a 350seattle.org address or on the allowed list. To use it, add the sender under Setup → Form → "Who else can send updates", then load again.' });
+      });
+    }
     // The Sheet may send a draft summary; the volunteer can rewrite it.
     next.weekSummary = cleanIssue.issue.weekSummary;
 

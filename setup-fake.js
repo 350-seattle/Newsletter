@@ -22,7 +22,7 @@
   var ADMIN_ONLY = ['adminState', 'buildTabs', 'saveSettings', 'saveTeams', 'saveSections', 'createForm',
     'setFormOpen', 'reminderPreview', 'sendReminders', 'sendTestReminder', 'setAutomaticReminders'];
   var SETTING_KEYS = ['issueTitle', 'issueSlug', 'deadline', 'issueOpens', 'coordinatorEmail', 'firstReminderDays',
-    'finalReminderDays', 'reminderSubject', 'reminderBody', 'adminEmails'];
+    'finalReminderDays', 'reminderSubject', 'reminderBody', 'adminEmails', 'allowedEmails'];
   var TABS = ['Start Here', 'Teams', 'Settings', 'Lists', 'Style Guide', 'Results'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

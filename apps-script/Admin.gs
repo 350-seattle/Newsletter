@@ -59,13 +59,15 @@ var ADMIN = {
     firstReminderDays: { row: 'First Reminder Days', note: 'Days before the deadline that the first reminder goes to every team.' },
     finalReminderDays: { row: 'Final Reminder Days', note: 'Days before the deadline that the final reminder goes to teams that haven\'t sent an update.' },
     reminderSubject: { row: 'Reminder Subject', note: 'Placeholders: {team} {leadNames} {deadline} {issueTitle} {formLink}' },
-    reminderBody: { row: 'Reminder Body', note: 'Placeholders: {team} {leadNames} {deadline} {issueTitle} {formLink}' }
+    reminderBody: { row: 'Reminder Body', note: 'Placeholders: {team} {leadNames} {deadline} {issueTitle} {formLink}' },
+    allowedEmails: { row: 'Allowed Form Emails', note: 'Besides team leads (Teams tab) and anyone @350seattle.org: other people whose Form updates count. Separate with semicolons.' }
   },
   DEFAULTS: {
     issueTitle: '', issueSlug: '', deadline: '', issueOpens: '', coordinatorEmail: '',
     firstReminderDays: 5, finalReminderDays: 1,
     reminderSubject: '{issueTitle}: your update is due {deadline}',
-    reminderBody: 'Hi {leadNames},\n\nPlease send {team}\'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!'
+    reminderBody: 'Hi {leadNames},\n\nPlease send {team}\'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!',
+    allowedEmails: ''
   },
   TRIGGER_FN: 'runAutomaticReminders',
   SEND_HOUR: 9,
@@ -193,6 +195,11 @@ function adminSaveSettings_(incoming) {
       var list = splitEmails_(v);
       if (list.bad) throw apiError_('The coordinator email doesn\'t look like an email address.', false);
       v = list.emails.join('; ');
+    } else if (key === 'allowedEmails') {
+      var allowed = splitEmails_(v);
+      if (allowed.bad) throw apiError_(allowed.badCount === 1 ? 'One of the allowed emails isn\'t a complete email address.' : allowed.badCount + ' of the allowed emails aren\'t complete email addresses.', false);
+      if (allowed.emails.length > 500) throw apiError_('Use at most 500 allowed emails.', false);
+      v = allowed.emails.join('; ');
     } else if (key === 'issueSlug') {
       v = String(v || '').trim();
       if (v && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v)) throw apiError_('The web address name can only use lowercase letters, numbers and hyphens.', false);
@@ -271,7 +278,11 @@ function submissions_(ss, settings) {
   if (tsCol === -1) tsCol = 0;
   var tz = tz_(ss);
   var opens = settings.issueOpens || '';
+  // An update from an address that isn't allowed doesn't count for its team.
+  var contactCol = head.indexOf('contact email');
+  var isAllowed = contactCol === -1 ? null : senderFilter_(ss);
   sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().forEach(function (r) {
+    if (isAllowed && !isAllowed(r[contactCol])) return;
     var team = cellText_(r[teamCol]).toLowerCase();
     var day = isoDate_(r[tsCol], tz);
     if (!team || !day) return;
@@ -491,6 +502,40 @@ function addSizeQuestion_(form, warnings) {
  * Newsletter Setup menu > "Add the tile size question to the Form".
  * Safe to run again: it never adds the question twice.
  */
+/* ---------------- Who can send updates ---------------- */
+// The Form stays open to anyone with the link, but only updates sent from
+// these addresses (the Form's Contact Email answer) are used: any Lead Email
+// on the Teams tab, the Allowed Form Emails setting, and anyone at the
+// 350 domain. Returns a test function; addresses are never returned.
+function senderFilter_(ss) {
+  var allowed = {};
+  var add = function (text) { splitEmails_(text).emails.forEach(function (e) { allowed[e.toLowerCase()] = true; }); };
+  var sh = ss.getSheetByName(ADMIN.TEAMS_TAB);
+  if (sh && sh.getLastRow() >= 2) {
+    var col = teamColumns_(sh)[2];
+    sh.getRange(2, col + 1, sh.getLastRow() - 1, 1).getValues().forEach(function (r) { add(r[0]); });
+  }
+  add(readSettings_(ss).allowedEmails);
+  var domain = String(PropertiesService.getScriptProperties().getProperty('DOMAIN') || API.DEFAULT_DOMAIN).trim().toLowerCase();
+  return function (raw) {
+    var e = emailOf_(raw).toLowerCase();
+    if (!e) return false;
+    return allowed[e] === true || (!!domain && e.slice(-(domain.length + 1)) === '@' + domain);
+  };
+}
+
+// The Contact Email question tells people which address to use.
+var CONTACT_HELP = 'Use your team lead email or your 350seattle.org address. Updates from other addresses aren\'t used unless an organizer has added you. Used only for checking and follow-up; it is never published.';
+function updateContactHelp_(form) {
+  var done = false;
+  form.getItems(FormApp.ItemType.TEXT).forEach(function (it) {
+    if (it.getTitle() !== 'Contact Email') return;
+    it.setHelpText(CONTACT_HELP);
+    done = true;
+  });
+  return done;
+}
+
 /* ---------------- "Other" team ---------------- */
 // The Teams tab's teams, then "Other" last (never twice, whatever capitals).
 function teamChoices_(teams) {
@@ -526,7 +571,10 @@ function addOtherTeam() {
       var current = list.getChoices().map(function (c) { return c.getValue(); });
       list.setChoiceValues(teamChoices_(current));
       var added = ensureOtherQuestion_(form, team);
-      message = '"Other" is now the last Team Name choice.' + (added ? ' Added the question "' + ADMIN.OTHER_QUESTION + '" right after it.' : '');
+      var helped = false;
+      try { helped = updateContactHelp_(form); } catch (e) { /* the help text is optional */ }
+      message = '"Other" is now the last Team Name choice.' + (added ? ' Added the question "' + ADMIN.OTHER_QUESTION + '" right after it.' : '') +
+        (helped ? ' The Contact Email question now says which address to use.' : '');
     }
   }
   Logger.log(message);

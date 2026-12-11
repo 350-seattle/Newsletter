@@ -284,3 +284,12 @@ Owner: "Add an other option to the teams list that is always there."
 - [x] Api.gs: optional column; a response with team "Other" uses the written name on its tile.
 - [x] Tests: unit 97/97.
 - [ ] Owner: re-paste Admin.gs, Api.gs, Setup.gs; deploy a New version; run addOtherTeam once.
+
+### Done: only updates from allowed senders are used (2026-12-10)
+Owner: "Only people on the email list should have access to the form." Chose: leads + extra addresses + anyone @350seattle.org; keep the Form open and ignore answers from unknown emails (one-off "Other" groups get added to the extra list).
+- [x] Admin.gs senderFilter_: allowed = Lead Emails on the Teams tab + "Allowed Form Emails" setting + the 350 domain (capitals ignored, "Name <addr>" accepted). Settings key allowedEmails (validated, deduplicated, max 500). submissions_ ignores unknown senders, so reminders still go to that team.
+- [x] Api.gs items: approved rows from unknown senders are left out; reply carries leftOut [{team, headline}] (never the address). Builder shows one warning per left-out update pointing to Setup.
+- [x] Setup: Form section "Who else can send updates" box + save. Contact Email help text on the Form says which address to use (new Forms; addOtherTeam also updates an existing Form's help text).
+- [x] Note: the contact address is typed, not Google-verified.
+- [x] Tests: unit 99/99 (new: allowed senders; every browser script parses); browser 27/27 (new check 27).
+- [ ] Owner: re-paste Admin.gs, Api.gs, Setup.gs; deploy a New version; run addOtherTeam once; add extra addresses in Setup.
