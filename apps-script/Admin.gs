@@ -74,6 +74,9 @@ var ADMIN = {
   SENDER_NAME: '350 Seattle Newsletter',
   MAX_TEAMS: 200,
   MAX_SECTIONS: 50,
+  // Apps Script sends to at most 50 people per email; bigger teams get
+  // the same reminder in several emails.
+  MAX_RECIPIENTS_PER_EMAIL: 50,
   EMAIL_RE: /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[A-Za-z]{2,}$/,
   MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 };
@@ -307,7 +310,7 @@ function adminSaveTeams_(teams) {
     var list = splitEmails_(t.leadEmails);
     if (list.bad) throw apiError_('A lead email for ' + name + ' doesn\'t look like an email address.', false);
     // Several leads are kept in one cell, separated by semicolons ("Ana; Ben").
-    return [name, splitNames_(t.leadNames).join('; ').slice(0, 200), list.emails.join('; '), t.active === false ? 'No' : 'Yes'];
+    return [name, splitNames_(t.leadNames).join('; '), list.emails.join('; '), t.active === false ? 'No' : 'Yes'];
   });
 
   var ss = getSpreadsheet_();
@@ -715,7 +718,9 @@ function adminSendReminders_(kind, force, by) {
     throw e;
   }
   var plan = reminderPlan_(readTeamRows_(ss, settings), kind);
-  var needed = plan.recipients.length + 1;
+  // Google's daily limit counts people, not emails: every lead, plus the summary.
+  var needed = plan.recipients.reduce(function (n, r) { return n + r.emails.length; }, 0) +
+    splitEmails_(settings.coordinatorEmail).emails.length;
   if (quotaLeft_() < needed) throw apiError_('Google\'s daily email limit for this account is nearly used up. Try again tomorrow.', false);
 
   var replyTo = splitEmails_(settings.coordinatorEmail).emails[0] || '';
@@ -724,10 +729,13 @@ function adminSendReminders_(kind, force, by) {
   plan.recipients.forEach(function (r) {
     var values = templateValues_(settings, form, r.row);
     try {
-      var msg = { to: r.emails.join(','), subject: fillTemplate_(settings.reminderSubject, values),
-        body: fillTemplate_(settings.reminderBody, values), name: ADMIN.SENDER_NAME };
-      if (replyTo) msg.replyTo = replyTo;
-      MailApp.sendEmail(msg);
+      var subject = fillTemplate_(settings.reminderSubject, values);
+      var text = fillTemplate_(settings.reminderBody, values);
+      for (var at = 0; at < r.emails.length; at += ADMIN.MAX_RECIPIENTS_PER_EMAIL) {
+        var msg = { to: r.emails.slice(at, at + ADMIN.MAX_RECIPIENTS_PER_EMAIL).join(','), subject: subject, body: text, name: ADMIN.SENDER_NAME };
+        if (replyTo) msg.replyTo = replyTo;
+        MailApp.sendEmail(msg);
+      }
       sent.push({ team: r.team, emails: r.emails });
       logReminder_(ss, kind, r.team, 'sent', by, settings.issueTitle);
     } catch (err) {

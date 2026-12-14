@@ -824,7 +824,7 @@
         body.push(el('ul', { className: 'nb-recipients' }, recipients.map(function (r) {
           var people = (r.emails || []).length;
           return el('li', {}, [el('strong', { text: r.team }), el('span', { text: ': ' + (r.emails || []).join('; ') +
-            (people > 1 ? ' (' + people + ' leads, one email to all of them)' : '') +
+            (people > 50 ? ' (' + people + ' leads, sent in ' + Math.ceil(people / 50) + ' emails of up to 50 people)' : people > 1 ? ' (' + people + ' leads, one email to all of them)' : '') +
             (r.leftOut ? '. ' + r.leftOut + (r.leftOut === 1 ? ' entry isn\'t' : ' entries aren\'t') + ' a complete email address and was left out; fix it under Teams.' : '') })]);
         })));
       } else {

@@ -293,3 +293,10 @@ Owner: "Only people on the email list should have access to the form." Chose: le
 - [x] Note: the contact address is typed, not Google-verified.
 - [x] Tests: unit 99/99 (new: allowed senders; every browser script parses); browser 27/27 (new check 27).
 - [ ] Owner: re-paste Admin.gs, Api.gs, Setup.gs; deploy a New version; run addOtherTeam once; add extra addresses in Setup.
+
+### Done: no limit on team leads (2026-12-14)
+Owner: "There should be no limit on the number of team leads allowed in the builder"
+- [x] Setup (setup-helpers.js): removed the 5-emails-per-team and 200-character lead-names checks. Admin.gs saveTeams no longer cuts lead names at 200 characters.
+- [x] Reminders: a team with more than 50 leads gets the same reminder in several emails of up to 50 people (Apps Script's per-email limit); the preview says so. The daily-limit check now counts every lead (Google counts people, not emails), plus the summary.
+- [x] Tests: unit 100/100 (new: 120 leads saved and sent in 50/50/20; tight quota refused, nothing sent); browser 27/27.
+- [ ] Owner: re-paste Admin.gs, deploy a New version.

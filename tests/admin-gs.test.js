@@ -488,3 +488,26 @@ test('only updates from team leads, 350 addresses or the allowed list are used; 
   sh.rows[2][contact] = 'someone@350seattle.org';
   assert.equal(b.post('adminState').teams.find((t) => t.name === 'Climate Justice').submitted, true);
 });
+
+test('no limit on team leads: 120 leads are saved and reminded in emails of up to 50 people', () => {
+  const many = Array.from({ length: 120 }, (_, i) => 'lead' + i + '@example.org');
+  const names = Array.from({ length: 120 }, (_, i) => 'Lead Number ' + i);
+  const b = backend({ quota: 1000 });
+  const saved = b.post('saveTeams', { teams: [{ name: 'Big Team', leadNames: names.join('; '), leadEmails: many.join('; '), active: true }] });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  const row = b.tab('Teams').rows[1];
+  assert.equal(row[1].split('; ').length, 120, 'every lead name kept');
+  assert.equal(row[2].split('; ').length, 120, 'every lead email kept');
+  const r = b.post('sendReminders', { kind: 'first' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const toTeam = b.mail.filter((m) => m.to !== 'news@example.org').map((m) => m.to.split(','));
+  assert.deepEqual(toTeam.map((t) => t.length), [50, 50, 20]);
+  assert.deepEqual(toTeam.flat(), many, 'every lead once');
+  // The daily limit counts people: 120 leads + 1 summary
+  const tight = backend({ quota: 100 });
+  tight.post('saveTeams', { teams: [{ name: 'Big Team', leadNames: 'x', leadEmails: many.join('; '), active: true }] });
+  const refused = tight.post('sendReminders', { kind: 'first' });
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /daily email limit/);
+  assert.equal(tight.mail.length, 0);
+});

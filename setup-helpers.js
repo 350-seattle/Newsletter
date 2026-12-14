@@ -17,8 +17,6 @@
     TITLE: 80,
     SLUG: 80,
     TEAM_NAME: 80,
-    LEAD_NAMES: 200,
-    EMAILS_PER_TEAM: 5,
     SECTIONS: 15,
     SECTION: 40,
     SUBJECT: 200,
@@ -149,14 +147,11 @@
       else if (/\(replace\)\s*$/i.test(name)) e.name = 'Replace this example row with a real team name.';
       else if (seen[key] !== undefined) e.name = 'Another team already has this name (row ' + (seen[key] + 1) + ').';
       if (name && seen[key] === undefined) seen[key] = i;
-      if (str(row && row.leadNames).length > LIMITS.LEAD_NAMES) e.leadNames = 'Keep this to ' + LIMITS.LEAD_NAMES + ' characters or fewer.';
       var parsed = parseEmailList(row && row.leadEmails);
       if (parsed.invalidCount) {
         e.leadEmails = parsed.invalidCount === 1
           ? 'One of these isn\'t a complete email address. Separate several with semicolons.'
           : parsed.invalidCount + ' of these aren\'t complete email addresses. Separate several with semicolons.';
-      } else if (parsed.emails.length > LIMITS.EMAILS_PER_TEAM) {
-        e.leadEmails = 'Use at most ' + LIMITS.EMAILS_PER_TEAM + ' email addresses per team.';
       }
       out.push(e);
       count += Object.keys(e).length;

@@ -41,14 +41,14 @@ test('team validation', () => {
     { name: '', leadEmails: 'x@example.org' },
     { name: 'Example Team 1 (replace)', leadEmails: '' },
     { name: 'x'.repeat(81), leadEmails: '' },
-    { name: 'Six leads', leadEmails: 'a@x.org,b@x.org,c@x.org,d@x.org,e@x.org,f@x.org' },
+    { name: 'Many leads', leadNames: Array.from({ length: 80 }, (_, i) => 'Lead ' + i).join('; '), leadEmails: Array.from({ length: 80 }, (_, i) => 'lead' + i + '@x.org').join('; ') },
     { name: 'Bad email', leadEmails: 'a@x.org, nope' }
   ]);
   assert.match(r.rows[1].name, /already has this name \(row 1\)/);
   assert.match(r.rows[2].name, /Give this team a name/);
   assert.match(r.rows[3].name, /Replace this example row/);
   assert.match(r.rows[4].name, /80 characters/);
-  assert.match(r.rows[5].leadEmails, /at most 5/);
+  assert.ok(!r.rows[5] || (!r.rows[5].leadEmails && !r.rows[5].leadNames), 'no limit on the number of leads');
   assert.match(r.rows[6].leadEmails, /isn't a complete email address/);
   // Messages never repeat an address.
   assert.ok(!/@/.test(JSON.stringify(r.rows)));
