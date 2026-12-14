@@ -67,12 +67,17 @@ test('issue validation: title, slug, deadline', () => {
 });
 
 test('reminder validation', () => {
-  const good = { firstReminderDays: '5', finalReminderDays: '1', coordinatorEmail: 'news@example.org',
+  const good = { firstReminderDate: '2026-12-06', firstReminderTime: '09:00', finalReminderDate: '2026-12-10', finalReminderTime: '17:30',
+    deadline: '2026-12-11', coordinatorEmail: 'news@example.org',
     reminderSubject: '{issueTitle}: due {deadline}', reminderBody: 'Hi {leadNames}, form: {formLink}' };
   assert.deepEqual(S.validateReminders(good).errors, {});
-  assert.ok(S.validateReminders(Object.assign({}, good, { firstReminderDays: '2', finalReminderDays: '2' })).errors.firstReminderDays);
-  assert.ok(S.validateReminders(Object.assign({}, good, { firstReminderDays: '31' })).errors.firstReminderDays);
-  assert.ok(S.validateReminders(Object.assign({}, good, { finalReminderDays: '1.5' })).errors.finalReminderDays);
+  assert.deepEqual(S.validateReminders(Object.assign({}, good, { firstReminderTime: '9:00' })).errors, {}, 'one-digit hours are fine');
+  assert.ok(S.validateReminders(Object.assign({}, good, { firstReminderDate: '' })).errors.firstReminderDate);
+  assert.ok(S.validateReminders(Object.assign({}, good, { firstReminderDate: '2026-02-30' })).errors.firstReminderDate);
+  assert.ok(S.validateReminders(Object.assign({}, good, { finalReminderTime: '25:00' })).errors.finalReminderTime);
+  assert.ok(S.validateReminders(Object.assign({}, good, { firstReminderDate: '2026-12-10', firstReminderTime: '18:00' })).errors.firstReminderDate, 'first after final');
+  assert.ok(S.validateReminders(Object.assign({}, good, { finalReminderDate: '2026-12-12' })).errors.finalReminderDate, 'after the deadline');
+  assert.equal(S.timeOf('7:05'), '07:05');
   assert.ok(S.validateReminders(Object.assign({}, good, { coordinatorEmail: 'nope' })).errors.coordinatorEmail);
   assert.ok(S.validateReminders(Object.assign({}, good, { reminderBody: 'No link here' })).errors.reminderBody);
 });

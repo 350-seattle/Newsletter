@@ -300,3 +300,11 @@ Owner: "There should be no limit on the number of team leads allowed in the buil
 - [x] Reminders: a team with more than 50 leads gets the same reminder in several emails of up to 50 people (Apps Script's per-email limit); the preview says so. The daily-limit check now counts every lead (Google counts people, not emails), plus the summary.
 - [x] Tests: unit 100/100 (new: 120 leads saved and sent in 50/50/20; tight quota refused, nothing sent); browser 27/27.
 - [ ] Owner: re-paste Admin.gs, deploy a New version.
+
+### Done: choose the day and time for each reminder (2026-12-14)
+Owner: "Add a way to schedule the time and day the reminder will be sent"
+- [x] Settings: First/Final Reminder Date and Time (24-hour, Sheet time zone). A blank date follows the deadline (First/Final Reminder Days, 5 and 1 by default); a new deadline clears chosen dates. Saved values checked: real date, real time, first before final.
+- [x] Automatic reminders: one timed trigger per upcoming reminder at its exact time (rebuilt on switch-on, on schedule changes and after each run), instead of a daily 9 AM check. Sends up to 15 minutes early (Google's trigger tolerance), never more than 2 days late, never twice. The on/off state is kept in a script property; an old daily trigger keeps working and is replaced on its next run. Next run reads "Dec 6 at 5:30 PM (first reminder)".
+- [x] Setup: date + time boxes per reminder (prefilled), checks (first before final, final on or before the deadline); time inputs got the focus ring.
+- [x] Tests: unit 101/101 (schedule, reschedule, order, new deadline reset, run sends once, legacy daily trigger); browser 28/28 (new check 28).
+- [ ] Owner: re-paste Admin.gs, deploy a New version, then in Setup turn Automatic reminders off and on once (or just wait: the old daily trigger switches itself over).

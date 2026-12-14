@@ -621,11 +621,14 @@
       var s = data.settings || {};
       var c = clear(content('sec-reminders'));
       var mark = function () { setDirty('sec-reminders', true); renderPreview(); };
+      c.appendChild(el('p', { className: 'nb-help', id: 'rem-when-help', text: 'Choose the day and time each reminder goes out (in the Sheet\'s time zone). They\'re sent then when Automatic reminders is on, below. Starting a new issue with a new deadline resets them to 5 days and 1 day before it.' }));
       c.appendChild(el('div', { className: 'nb-two-col' }, [
-        field({ id: 'rem-first', label: 'First reminder: days before the deadline', type: 'number', inputmode: 'numeric', min: 0, max: 30, step: 1,
-          value: s.firstReminderDays, help: 'Goes to every active team.', onInput: mark }),
-        field({ id: 'rem-final', label: 'Final reminder: days before the deadline', type: 'number', inputmode: 'numeric', min: 0, max: 30, step: 1,
-          value: s.finalReminderDays, help: 'Goes only to teams that haven\'t sent an update yet.', onInput: mark })
+        field({ id: 'rem-first', label: 'First reminder: day', type: 'date', value: s.firstReminderDate, help: 'Goes to every active team.', onInput: mark }),
+        field({ id: 'rem-first-time', label: 'First reminder: time', type: 'time', step: 60, value: s.firstReminderTime || '09:00', onInput: mark })
+      ]));
+      c.appendChild(el('div', { className: 'nb-two-col' }, [
+        field({ id: 'rem-final', label: 'Final reminder: day', type: 'date', value: s.finalReminderDate, help: 'Goes only to teams that haven\'t sent an update yet.', onInput: mark }),
+        field({ id: 'rem-final-time', label: 'Final reminder: time', type: 'time', step: 60, value: s.finalReminderTime || '09:00', onInput: mark })
       ]));
       c.appendChild(field({ id: 'rem-coordinator', label: 'Who gets the summary', spellcheck: false, value: s.coordinatorEmail,
         help: 'After each round of reminders, this address gets a short summary of who was reminded. Separate several with semicolons.', onInput: mark }));
@@ -666,11 +669,13 @@
       var btn = this;
       if (blocked(btn)) return;
       var v = {
-        firstReminderDays: byId('rem-first').value, finalReminderDays: byId('rem-final').value,
+        firstReminderDate: byId('rem-first').value, firstReminderTime: byId('rem-first-time').value,
+        finalReminderDate: byId('rem-final').value, finalReminderTime: byId('rem-final-time').value,
+        deadline: (data.settings || {}).deadline,
         coordinatorEmail: byId('rem-coordinator').value, reminderSubject: byId('rem-subject').value, reminderBody: byId('rem-body').value
       };
       var check = H.validateReminders(v);
-      var first = showErrors(['rem-first|firstReminderDays', 'rem-final|finalReminderDays', 'rem-coordinator|coordinatorEmail',
+      var first = showErrors(['rem-first|firstReminderDate', 'rem-first-time|firstReminderTime', 'rem-final|finalReminderDate', 'rem-final-time|finalReminderTime', 'rem-coordinator|coordinatorEmail',
         'rem-subject|reminderSubject', 'rem-body|reminderBody'], check.errors);
       if (first) {
         status('sec-reminders', 'Fix the highlighted fields, then save again.', 'error');
@@ -678,7 +683,8 @@
         return;
       }
       var settings = {
-        firstReminderDays: parseInt(v.firstReminderDays, 10), finalReminderDays: parseInt(v.finalReminderDays, 10),
+        firstReminderDate: v.firstReminderDate, firstReminderTime: H.timeOf(v.firstReminderTime),
+        finalReminderDate: v.finalReminderDate, finalReminderTime: H.timeOf(v.finalReminderTime),
         coordinatorEmail: H.parseEmailList(v.coordinatorEmail).emails.join('; '),
         reminderSubject: v.reminderSubject.trim(), reminderBody: v.reminderBody.trim()
       };
@@ -706,7 +712,7 @@
       sw.addEventListener('click', toggleAutomatic);
       live.appendChild(sw);
       live.appendChild(el('p', { className: 'nb-help', id: 'rem-auto-state', text: rem.automatic
-        ? 'On. Next run: ' + (rem.nextRun || 'not scheduled yet (check the deadline and reminder days).')
+        ? 'On. Next run: ' + (rem.nextRun || 'nothing scheduled (both reminders were sent, or their times have passed).')
         : 'Off. Reminders only go out when you send them below.' }));
       live.appendChild(el('div', { className: 'nb-setup-actions' }, [
         button('rem-test', 'Send me a test', 'nb-btn--secondary', sendTest),

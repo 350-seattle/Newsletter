@@ -58,6 +58,10 @@ var ADMIN = {
     coordinatorEmail: { row: 'Coordinator Email', note: 'Who gets the summary of who has and hasn\'t submitted.' },
     firstReminderDays: { row: 'First Reminder Days', note: 'Days before the deadline that the first reminder goes to every team.' },
     finalReminderDays: { row: 'Final Reminder Days', note: 'Days before the deadline that the final reminder goes to teams that haven\'t sent an update.' },
+    firstReminderDate: { row: 'First Reminder Date', note: 'Day the first reminder is sent (yyyy-mm-dd). Blank = First Reminder Days before the deadline. Cleared when a new deadline is set.' },
+    firstReminderTime: { row: 'First Reminder Time', note: 'Time of day for the first reminder (24-hour, e.g. 09:00), in the Sheet\'s time zone.' },
+    finalReminderDate: { row: 'Final Reminder Date', note: 'Day the final reminder is sent (yyyy-mm-dd). Blank = Final Reminder Days before the deadline. Cleared when a new deadline is set.' },
+    finalReminderTime: { row: 'Final Reminder Time', note: 'Time of day for the final reminder (24-hour, e.g. 09:00), in the Sheet\'s time zone.' },
     reminderSubject: { row: 'Reminder Subject', note: 'Placeholders: {team} {leadNames} {deadline} {issueTitle} {formLink}' },
     reminderBody: { row: 'Reminder Body', note: 'Placeholders: {team} {leadNames} {deadline} {issueTitle} {formLink}' },
     allowedEmails: { row: 'Allowed Form Emails', note: 'Besides team leads (Teams tab) and anyone @350seattle.org: other people whose Form updates count. Separate with semicolons.' }
@@ -65,12 +69,15 @@ var ADMIN = {
   DEFAULTS: {
     issueTitle: '', issueSlug: '', deadline: '', issueOpens: '', coordinatorEmail: '',
     firstReminderDays: 5, finalReminderDays: 1,
+    firstReminderDate: '', finalReminderDate: '', firstReminderTime: '09:00', finalReminderTime: '09:00',
     reminderSubject: '{issueTitle}: your update is due {deadline}',
     reminderBody: 'Hi {leadNames},\n\nPlease send {team}\'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!',
     allowedEmails: ''
   },
   TRIGGER_FN: 'runAutomaticReminders',
   SEND_HOUR: 9,
+  AUTO_PROP: 'AUTO_REMINDERS',
+  TIME_RE: /^([01]\d|2[0-3]):[0-5]\d$/,
   SENDER_NAME: '350 Seattle Newsletter',
   MAX_TEAMS: 200,
   MAX_SECTIONS: 50,
@@ -167,7 +174,8 @@ function readSettings_(ss) {
   Object.keys(ADMIN.SETTINGS).forEach(function (key) {
     var name = ADMIN.SETTINGS[key].row;
     var v = (name in found) ? found[name] : '';
-    if (key === 'deadline' || key === 'issueOpens') out[key] = isoDate_(v, tz);
+    if (key === 'deadline' || key === 'issueOpens' || key === 'firstReminderDate' || key === 'finalReminderDate') out[key] = isoDate_(v, tz);
+    else if (key === 'firstReminderTime' || key === 'finalReminderTime') out[key] = timeText_(v, tz) || ADMIN.DEFAULTS[key];
     else if (key === 'firstReminderDays' || key === 'finalReminderDays') {
       var n = parseInt(v, 10);
       out[key] = isNaN(n) ? ADMIN.DEFAULTS[key] : n;
@@ -176,7 +184,21 @@ function readSettings_(ss) {
       out[key] = s || ADMIN.DEFAULTS[key];
     }
   });
+  // Blank dates follow the deadline (days before it), so the Setup page
+  // always shows the real day each reminder goes out.
+  if (!out.firstReminderDate) out.firstReminderDate = addDays_(out.deadline, -Number(out.firstReminderDays || 0));
+  if (!out.finalReminderDate) out.finalReminderDate = addDays_(out.deadline, -Number(out.finalReminderDays || 0));
   return out;
+}
+
+// "9:00", "09:00" or a time-formatted cell -> "09:00"; '' if it isn't a time.
+function timeText_(v, tz) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return isNaN(v.getTime()) ? '' : Utilities.formatDate(v, tz, 'HH:mm');
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(v).trim());
+  if (!m) return '';
+  var t = ('0' + m[1]).slice(-2) + ':' + m[2];
+  return ADMIN.TIME_RE.test(t) ? t : '';
 }
 
 function adminSaveSettings_(incoming) {
@@ -188,9 +210,12 @@ function adminSaveSettings_(incoming) {
   Object.keys(incoming).forEach(function (key) {
     if (!ADMIN.SETTINGS[key]) return;
     var v = incoming[key];
-    if (key === 'deadline' || key === 'issueOpens') {
+    if (key === 'deadline' || key === 'issueOpens' || key === 'firstReminderDate' || key === 'finalReminderDate') {
       v = String(v || '').trim();
       if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw apiError_('Dates must look like 2026-12-11.', false);
+    } else if (key === 'firstReminderTime' || key === 'finalReminderTime') {
+      v = timeText_(String(v || '').trim(), 'UTC');
+      if (!v) throw apiError_('Times must look like 09:00 or 17:30.', false);
     } else if (key === 'firstReminderDays' || key === 'finalReminderDays') {
       v = parseInt(v, 10);
       if (isNaN(v) || v < 0 || v > 60) throw apiError_('Reminder days must be a whole number from 0 to 60.', false);
@@ -213,9 +238,26 @@ function adminSaveSettings_(incoming) {
     }
     clean[key] = v;
   });
+  // A new deadline (a new issue) resets reminder days that weren't chosen in the same save.
+  var before = readSettings_(ss);
+  if ('deadline' in clean && clean.deadline !== before.deadline) {
+    if (!('firstReminderDate' in clean)) clean.firstReminderDate = '';
+    if (!('finalReminderDate' in clean)) clean.finalReminderDate = '';
+  }
+  var next = {};
+  Object.keys(before).forEach(function (k) { next[k] = before[k]; });
+  Object.keys(clean).forEach(function (k) { next[k] = clean[k]; });
+  var firstAt = (next.firstReminderDate || addDays_(next.deadline, -Number(next.firstReminderDays || 0))) + ' ' + next.firstReminderTime;
+  var finalAt = (next.finalReminderDate || addDays_(next.deadline, -Number(next.finalReminderDays || 0))) + ' ' + next.finalReminderTime;
+  if (('firstReminderDate' in clean || 'finalReminderDate' in clean || 'firstReminderTime' in clean || 'finalReminderTime' in clean) &&
+      firstAt.trim().length > 6 && finalAt.trim().length > 6 && !(firstAt < finalAt)) {
+    throw apiError_('The first reminder must be scheduled before the final one.', false);
+  }
   Object.keys(clean).forEach(function (key) { writeSetting_(sh, ADMIN.SETTINGS[key], clean[key]); });
   SpreadsheetApp.flush();
-  return { ok: true, settings: readSettings_(ss) };
+  var settings = readSettings_(ss);
+  if (hasTrigger_()) scheduleReminders_(ss, settings);
+  return { ok: true, settings: settings };
 }
 
 function writeSetting_(sh, def, value) {
@@ -772,7 +814,12 @@ function adminSendTest_(user) {
 }
 
 /* ---------------- Automatic reminders ---------------- */
+// Automatic reminders are on when the switch was turned on (or, from older
+// versions, a daily trigger exists).
 function hasTrigger_() {
+  var on = PropertiesService.getScriptProperties().getProperty(ADMIN.AUTO_PROP);
+  if (on === 'on') return true;
+  if (on === 'off') return false;
   try {
     return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === ADMIN.TRIGGER_FN; });
   } catch (e) { return false; }
@@ -782,41 +829,87 @@ function adminSetAutomatic_(on) {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === ADMIN.TRIGGER_FN) ScriptApp.deleteTrigger(t);
   });
-  if (on) ScriptApp.newTrigger(ADMIN.TRIGGER_FN).timeBased().everyDays(1).atHour(ADMIN.SEND_HOUR).create();
+  PropertiesService.getScriptProperties().setProperty(ADMIN.AUTO_PROP, on ? 'on' : 'off');
   var ss = getSpreadsheet_();
-  return { ok: true, automatic: on, nextRun: on ? nextRun_(ss, readSettings_(ss), true) : '' };
+  var settings = readSettings_(ss);
+  if (on) scheduleReminders_(ss, settings);
+  return { ok: true, automatic: on, nextRun: on ? nextRun_(ss, settings, true) : '' };
+}
+
+// When each reminder goes out: the chosen day and time, in the Sheet's time zone.
+function reminderTimes_(ss, settings) {
+  var tz = tz_(ss);
+  var days = reminderDays_(settings);
+  var out = {};
+  ['first', 'final'].forEach(function (k) {
+    var time = settings[k + 'ReminderTime'] || '09:00';
+    if (!days[k]) return;
+    var at = Utilities.parseDate(days[k] + ' ' + time, tz, 'yyyy-MM-dd HH:mm');
+    if (at && !isNaN(at.getTime())) out[k] = { day: days[k], time: time, at: at };
+  });
+  return out;
+}
+
+// One trigger per reminder still to come, at its exact time. Rebuilt when the
+// switch is turned on, when the schedule changes and after each run.
+function scheduleReminders_(ss, settings) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === ADMIN.TRIGGER_FN) ScriptApp.deleteTrigger(t);
+  });
+  var props = PropertiesService.getScriptProperties();
+  var times = reminderTimes_(ss, settings);
+  var now = Date.now();
+  ['first', 'final'].forEach(function (k) {
+    var t = times[k];
+    if (!t || props.getProperty(sentKey_(settings, k))) return;
+    if (t.at.getTime() <= now) return;
+    ScriptApp.newTrigger(ADMIN.TRIGGER_FN).timeBased().at(t.at).create();
+  });
 }
 
 function reminderDays_(settings) {
   return {
-    first: addDays_(settings.deadline, -Number(settings.firstReminderDays || 0)),
-    final: addDays_(settings.deadline, -Number(settings.finalReminderDays || 0))
+    first: settings.firstReminderDate || addDays_(settings.deadline, -Number(settings.firstReminderDays || 0)),
+    final: settings.finalReminderDate || addDays_(settings.deadline, -Number(settings.finalReminderDays || 0))
   };
 }
 
 function nextRun_(ss, settings, assumeOn) {
   if (!assumeOn && !hasTrigger_()) return '';
-  if (!settings.deadline) return '';
-  var today = Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd');
   var props = PropertiesService.getScriptProperties();
-  var days = reminderDays_(settings);
+  var times = reminderTimes_(ss, settings);
+  var now = Date.now();
   var next = ['first', 'final'].filter(function (k) {
-    return days[k] && days[k] >= today && !props.getProperty(sentKey_(settings, k));
-  }).map(function (k) { return { kind: k, day: days[k] }; }).sort(function (a, b) { return a.day < b.day ? -1 : 1; })[0];
-  return next ? shortDate_(next.day) + ', around ' + ADMIN.SEND_HOUR + ' AM (' + next.kind + ' reminder)' : '';
+    return times[k] && times[k].at.getTime() > now - 15 * 60000 && !props.getProperty(sentKey_(settings, k));
+  }).map(function (k) { return { kind: k, day: times[k].day, time: times[k].time }; }).sort(function (a, b) { return a.day + a.time < b.day + b.time ? -1 : 1; })[0];
+  return next ? shortDate_(next.day) + ' at ' + clock_(next.time) + ' (' + next.kind + ' reminder)' : '';
 }
 
-// Runs every morning when automatic reminders are on.
+// "17:30" -> "5:30 PM"
+function clock_(t) {
+  var m = /^(\d{2}):(\d{2})$/.exec(String(t || ''));
+  if (!m) return String(t || '');
+  var h = +m[1];
+  return ((h % 12) || 12) + ':' + m[2] + (h < 12 ? ' AM' : ' PM');
+}
+
+// Runs at each scheduled reminder time (and, from older versions, daily).
+// Sends a reminder whose time has come (up to 15 minutes early, as Google's
+// timed triggers may be), but never one more than 2 days late.
 function runAutomaticReminders() {
   var ss = getSpreadsheet_();
   var settings = readSettings_(ss);
-  if (!settings.deadline) return;
-  var today = Utilities.formatDate(new Date(), tz_(ss), 'yyyy-MM-dd');
-  var days = reminderDays_(settings);
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty(ADMIN.AUTO_PROP)) props.setProperty(ADMIN.AUTO_PROP, 'on'); // an older daily trigger
+  if (props.getProperty(ADMIN.AUTO_PROP) !== 'on') return;
+  var times = reminderTimes_(ss, settings);
+  var now = Date.now();
   ['first', 'final'].forEach(function (kind) {
-    if (days[kind] !== today) return;
+    var t = times[kind];
+    if (!t || now < t.at.getTime() - 15 * 60000 || now > t.at.getTime() + 2 * 86400000) return;
     try { withLock_(function () { return adminSendReminders_(kind, false, 'automatic'); }); } catch (e) { /* already sent, or nothing to send */ }
   });
+  scheduleReminders_(ss, readSettings_(ss));
 }
 
 /* ---------------- Reminder log (team names only, never emails) ----------------

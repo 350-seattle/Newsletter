@@ -22,7 +22,8 @@
   var ADMIN_ONLY = ['adminState', 'buildTabs', 'saveSettings', 'saveTeams', 'saveSections', 'createForm',
     'setFormOpen', 'reminderPreview', 'sendReminders', 'sendTestReminder', 'setAutomaticReminders'];
   var SETTING_KEYS = ['issueTitle', 'issueSlug', 'deadline', 'issueOpens', 'coordinatorEmail', 'firstReminderDays',
-    'finalReminderDays', 'reminderSubject', 'reminderBody', 'adminEmails', 'allowedEmails'];
+    'finalReminderDays', 'reminderSubject', 'reminderBody', 'adminEmails', 'allowedEmails',
+    'firstReminderDate', 'firstReminderTime', 'finalReminderDate', 'finalReminderTime'];
   var TABS = ['Start Here', 'Teams', 'Settings', 'Lists', 'Style Guide', 'Results'];
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -57,6 +58,7 @@
       settings: {
         issueTitle: '', issueSlug: '', deadline: '', issueOpens: '',
         coordinatorEmail: '', firstReminderDays: 5, finalReminderDays: 1,
+        firstReminderDate: '', firstReminderTime: '09:00', finalReminderDate: '', finalReminderTime: '09:00',
         reminderSubject: '{issueTitle}: your update is due {deadline}',
         reminderBody: 'Hi {leadNames},\n\nPlease send {team}\'s update for {issueTitle} by {deadline}: {formLink}\n\nThank you!',
         adminEmails: ''
@@ -151,9 +153,17 @@
       };
     }
 
+    // Blank reminder days follow the deadline, like the real Sheet.
+    function fillDays() {
+      var s = st.settings;
+      if (!s.firstReminderDate && s.deadline) s.firstReminderDate = addDays(s.deadline, -Number(s.firstReminderDays || 0));
+      if (!s.finalReminderDate && s.deadline) s.finalReminderDate = addDays(s.deadline, -Number(s.finalReminderDays || 0));
+    }
+
     function nextRun() {
-      if (!st.reminders.automatic || !st.settings.deadline) return '';
-      return addDays(st.settings.deadline, -Number(st.settings.firstReminderDays || 0)) + ' 9:00 AM';
+      fillDays();
+      if (!st.reminders.automatic || !st.settings.firstReminderDate) return '';
+      return st.settings.firstReminderDate + ' ' + (st.settings.firstReminderTime || '09:00');
     }
 
     function fail(error, extra) {
@@ -163,6 +173,7 @@
     }
 
     function handle(action, body, callerEmail) {
+      fillDays();
       body = body || {};
       if (action === 'me') return { ok: true, you: { email: callerEmail, isAdmin: isAdmin(callerEmail) } };
       if (ADMIN_ONLY.indexOf(action) !== -1 && !isAdmin(callerEmail)) {
@@ -189,6 +200,10 @@
         case 'saveSettings': {
           var incoming = body.settings || {};
           var oldOpens = st.settings.issueOpens;
+          if ('deadline' in incoming && incoming.deadline !== st.settings.deadline) {
+            if (!('firstReminderDate' in incoming)) st.settings.firstReminderDate = '';
+            if (!('finalReminderDate' in incoming)) st.settings.finalReminderDate = '';
+          }
           SETTING_KEYS.forEach(function (k) {
             if (Object.prototype.hasOwnProperty.call(incoming, k)) st.settings[k] = incoming[k];
           });

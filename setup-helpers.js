@@ -20,8 +20,7 @@
     SECTIONS: 15,
     SECTION: 40,
     SUBJECT: 200,
-    BODY: 5000,
-    DAYS_MAX: 30
+    BODY: 5000
   };
   var PLACEHOLDERS = ['team', 'leadNames', 'deadline', 'issueTitle', 'formLink'];
   var MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july',
@@ -183,27 +182,33 @@
     return { items: items, general: general, clean: clean, count: bad + (general ? 1 : 0) };
   }
 
-  function wholeDays(v) {
-    var s = str(v).trim();
-    if (!/^\d+$/.test(s)) return null;
-    var n = parseInt(s, 10);
-    return n >= 0 && n <= LIMITS.DAYS_MAX ? n : null;
-  }
-
   /*
    * { firstReminderDays, finalReminderDays, coordinatorEmail, reminderSubject, reminderBody }
    * -> { errors: {field: msg} }
    */
+  // "9:00" or "09:00" -> "09:00"; null if it isn't a 24-hour time.
+  function timeOf(v) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(str(v).trim());
+    if (!m || +m[1] > 23 || +m[2] > 59) return null;
+    return ('0' + m[1]).slice(-2) + ':' + m[2];
+  }
+
   function validateReminders(v) {
     v = v || {};
     var errors = {};
-    var first = wholeDays(v.firstReminderDays);
-    var final = wholeDays(v.finalReminderDays);
-    var daysMsg = 'Use a whole number of days from 0 to ' + LIMITS.DAYS_MAX + '.';
-    if (first === null) errors.firstReminderDays = daysMsg;
-    if (final === null) errors.finalReminderDays = daysMsg;
-    if (first !== null && final !== null && !(first > final)) {
-      errors.firstReminderDays = 'The first reminder must go out more days before the deadline than the final one.';
+    ['first', 'final'].forEach(function (k) {
+      var d = str(v[k + 'ReminderDate']).trim();
+      if (!d) errors[k + 'ReminderDate'] = 'Choose the day this reminder goes out.';
+      else if (!realDate(d)) errors[k + 'ReminderDate'] = 'That isn\'t a real date.';
+      if (!timeOf(v[k + 'ReminderTime'])) errors[k + 'ReminderTime'] = 'Choose a time, like 09:00 or 17:30.';
+    });
+    if (!errors.firstReminderDate && !errors.finalReminderDate && !errors.firstReminderTime && !errors.finalReminderTime) {
+      var a = str(v.firstReminderDate).trim() + ' ' + timeOf(v.firstReminderTime);
+      var b = str(v.finalReminderDate).trim() + ' ' + timeOf(v.finalReminderTime);
+      if (!(a < b)) errors.firstReminderDate = 'The first reminder must go out before the final one.';
+      else if (realDate(str(v.deadline).trim()) && str(v.finalReminderDate).trim() > str(v.deadline).trim()) {
+        errors.finalReminderDate = 'The final reminder should go out on or before the deadline.';
+      }
     }
     var coord = parseEmailList(v.coordinatorEmail);
     if (coord.invalidCount) errors.coordinatorEmail = 'That isn\'t a complete email address. Separate several with semicolons.';
@@ -277,6 +282,7 @@
     validateTeams: validateTeams,
     validateSections: validateSections,
     validateReminders: validateReminders,
+    timeOf: timeOf,
     validateAdmins: validateAdmins,
     renderPlaceholders: renderPlaceholders
   };

@@ -1345,7 +1345,7 @@ try {
   await clickId(page, 'rem-auto');
   await waitStatus(page, 'sec-reminders', /Automatic reminders are/);
   notes.automatic = await page.evaluate(() => document.getElementById('rem-auto').getAttribute('aria-checked') === 'true' &&
-    /On\. Next run: 2026-12-06 9:00 AM/.test(document.getElementById('rem-auto-state').textContent));
+    /On\. Next run: 2026-12-06 09:00/.test(document.getElementById('rem-auto-state').textContent));
   // The log shows what was sent, without anyone's email
   notes.log = await page.evaluate(() => {
     const t = document.querySelector('[aria-label="Recent reminders table"]');
@@ -1946,6 +1946,47 @@ try {
     (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'bad address refused (nothing sent); list saved cleaned; builder names left-out updates without any address');
 } catch (e) {
   record(27, 'Who can send updates: allowed list in Setup; left-out updates named in the builder', false, String(e && e.stack || e));
+}
+
+// ============================================================= CHECK 28
+// Reminders: choose the day and time each one goes out.
+try {
+  const notes = {};
+  const state = SetupFake.sampleState(ADMIN_EMAIL);
+  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true, sizeQuestion: true };
+  const fake = SetupFake.create({ state });
+  const page = await newPage({ width: 1280, mock: setupMock(fake) });
+  await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
+  await signInHere(page);
+  await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
+  await page.click('#setup-link');
+  await page.waitForSelector('#rem-first-time', { timeout: 10000 });
+  notes.prefilled = await page.evaluate(() => document.getElementById('rem-first').type === 'date' && document.getElementById('rem-first-time').type === 'time' &&
+    document.getElementById('rem-first').value === '2026-12-06' && document.getElementById('rem-final').value === '2026-12-10' &&
+    document.getElementById('rem-first-time').value === '09:00');
+  // First after final is refused, nothing sent
+  await setValue(page, '#rem-first', '2026-12-10');
+  await setValue(page, '#rem-first-time', '18:00');
+  await clickId(page, 'rem-save');
+  notes.orderChecked = /Fix the highlighted/.test(await waitStatus(page, 'sec-reminders', /Fix|Saved/)) &&
+    await page.evaluate(() => document.getElementById('rem-first').getAttribute('aria-invalid') === 'true' && /before the final one/.test(document.getElementById('rem-first-err').textContent)) &&
+    countOf(page, 'saveSettings') === 0;
+  await setValue(page, '#rem-first', '2026-12-04');
+  await setValue(page, '#rem-first-time', '17:30');
+  await setValue(page, '#rem-final-time', '07:15');
+  await clickId(page, 'rem-save');
+  notes.saved = /^Saved/.test(await waitStatus(page, 'sec-reminders', /^Saved|said/)) &&
+    countOf(page, 'saveSettings', (b) => b.settings && b.settings.firstReminderDate === '2026-12-04' && b.settings.firstReminderTime === '17:30' &&
+      b.settings.finalReminderDate === '2026-12-10' && b.settings.finalReminderTime === '07:15') === 1;
+  await clickId(page, 'rem-auto');
+  await waitStatus(page, 'sec-reminders', /Automatic reminders are/);
+  notes.nextRun = await page.evaluate(() => /Next run: 2026-12-04 17:30/.test(document.getElementById('rem-auto-state').textContent));
+  await page.browserContext().close();
+  const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
+  record(28, 'Reminders: choose the day and time each one goes out', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'days filled in from the deadline; first after final refused (nothing sent); chosen days and times saved; next run shows them');
+} catch (e) {
+  record(28, 'Reminders: choose the day and time each one goes out', false, String(e && e.stack || e));
 }
 
 await browser.close();

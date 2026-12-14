@@ -70,7 +70,7 @@ test('reminders: preview, send, needsForce, test, automatic', () => {
   assert.equal(f.handle('sendTestReminder', {}, ADMIN).sentTo, ADMIN);
   const auto = f.handle('setAutomaticReminders', { on: true }, ADMIN);
   assert.equal(auto.automatic, true);
-  assert.equal(auto.nextRun, '2026-12-06 9:00 AM');
+  assert.equal(auto.nextRun, '2026-12-06 09:00');
   assert.equal(f.handle('setAutomaticReminders', { on: false }, ADMIN).nextRun, '');
 });
 

@@ -105,7 +105,9 @@ body.nb-app {
    shows on Foggy, Lichen, white and Clean Ocean alike. */
 .nb-app :focus-visible,
 .nb-app input[type="date"]:focus,
-.nb-app input[type="date"]:focus-within {
+.nb-app input[type="date"]:focus-within,
+.nb-app input[type="time"]:focus,
+.nb-app input[type="time"]:focus-within {
   outline: 3px solid var(--nb-ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 6px var(--nb-paper);

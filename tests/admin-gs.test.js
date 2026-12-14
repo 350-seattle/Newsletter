@@ -141,13 +141,19 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
       deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: (fn) => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => triggers.push({ getHandlerFunction: () => fn }) }) }) }) })
+      newTrigger: (fn) => ({ timeBased: () => ({
+        everyDays: () => ({ atHour: () => ({ create: () => triggers.push({ getHandlerFunction: () => fn, daily: true }) }) }),
+        at: (d) => ({ create: () => triggers.push({ getHandlerFunction: () => fn, at: d }) })
+      }) })
     },
     Utilities: {
       formatDate: (d, tz, f) => {
         const s = d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+        if (f === 'HH:mm') return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
         return f === 'yyyy-MM-dd' ? s : s + ' 9:00 AM';
-      }
+      },
+      // The Sheet's time zone is UTC in these tests.
+      parseDate: (str) => { const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(str); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : null; }
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ text: s }) }) },
     UrlFetchApp: {
@@ -287,14 +293,59 @@ test('the test reminder goes only to the signed-in person', () => {
   assert.deepEqual(b.mail.map((m) => m.to), ['me@350seattle.org']);
 });
 
-test('automatic reminders add and remove one daily trigger', () => {
+test('reminders are scheduled for a chosen day and time; turning off removes them', () => {
   const b = backend();
-  assert.equal(b.post('setAutomaticReminders', { on: true }).automatic, true);
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  let r = b.post('saveSettings', { settings: { deadline: day(10), issueOpens: day(-5) } });
+  assert.equal(r.settings.firstReminderDate, day(5), 'blank dates follow the deadline');
+  assert.equal(r.settings.firstReminderTime, '09:00');
+  r = b.post('saveSettings', { settings: { firstReminderDate: day(3), firstReminderTime: '17:30', finalReminderDate: day(8), finalReminderTime: '7:05' } });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual([r.settings.firstReminderDate, r.settings.firstReminderTime, r.settings.finalReminderTime], [day(3), '17:30', '07:05']);
+  const on = b.post('setAutomaticReminders', { on: true });
+  assert.equal(on.automatic, true);
+  assert.match(on.nextRun, / at 5:30 PM \(first reminder\)$/);
+  assert.deepEqual(b.triggers.map((t) => t.at.toISOString()), [day(3) + 'T17:30:00.000Z', day(8) + 'T07:05:00.000Z']);
   b.post('setAutomaticReminders', { on: true });
-  assert.equal(b.triggers.length, 1);
+  assert.equal(b.triggers.length, 2, 'never doubled');
+  // Changing the schedule moves the triggers
+  b.post('saveSettings', { settings: { finalReminderTime: '12:00' } });
+  assert.equal(b.triggers[1].at.toISOString(), day(8) + 'T12:00:00.000Z');
+  // First must come before final
+  const bad = b.post('saveSettings', { settings: { firstReminderDate: day(9) } });
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /before the final one/);
+  assert.equal(b.post('saveSettings', { settings: { finalReminderTime: '25:00' } }).ok, false);
   assert.equal(b.post('adminState').reminders.automatic, true);
   b.post('setAutomaticReminders', { on: false });
   assert.equal(b.triggers.length, 0);
+  assert.equal(b.post('adminState').reminders.automatic, false);
+  // A new deadline resets the chosen days
+  r = b.post('saveSettings', { settings: { deadline: day(20) } });
+  assert.deepEqual([r.settings.firstReminderDate, r.settings.finalReminderDate], [day(15), day(19)]);
+});
+
+test('the scheduled run sends a reminder whose time has come, once', () => {
+  const b = backend();
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const hhmm = (d) => d.toISOString().slice(11, 16);
+  const soon = new Date(Date.now() - 60000);
+  b.post('saveSettings', { settings: { deadline: day(3), issueOpens: day(-5), firstReminderDate: soon.toISOString().slice(0, 10), firstReminderTime: hhmm(soon), finalReminderDate: day(2) } });
+  b.post('setAutomaticReminders', { on: true });
+  assert.equal(b.triggers.length, 1, 'only the final one is still to come');
+  b.sandbox.runAutomaticReminders();
+  const sent = b.mail.length;
+  assert.ok(sent > 0, 'the first reminder went out');
+  b.sandbox.runAutomaticReminders();
+  assert.equal(b.mail.length, sent, 'not sent twice');
+  assert.equal(b.triggers.length, 1);
+  // An old daily trigger (before this change) keeps working and is replaced
+  const old = backend();
+  old.triggers.push({ getHandlerFunction: () => 'runAutomaticReminders', daily: true });
+  old.post('saveSettings', { settings: { deadline: day(10), issueOpens: day(-5) } });
+  assert.equal(old.post('adminState').reminders.automatic, true);
+  old.sandbox.runAutomaticReminders();
+  assert.ok(old.triggers.every((t) => !t.daily) && old.triggers.length === 2);
 });
 
 test('the Form can be closed and reopened', () => {
