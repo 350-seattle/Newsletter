@@ -317,3 +317,10 @@ Owner: "remove the category from the form. Make sure that past responses remain,
 - [x] PNG export: the panel is made a whole number of pixels tall before capture, so no thin white line under the board.
 - [x] Tests: unit 101/101; browser 28/28 (checks 1, 17, 20, 22, 23 updated).
 - [ ] Owner: re-paste Admin.gs, Api.gs, Setup.gs; deploy a New version; run updateForm once.
+
+### Done: Form examples from a real past entry (2026-12-17)
+Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb example; Link "Paste your rsvp link here"; Image "Add a poster or picture of past engagement. This will make your post pop."; Image description from the real content.
+- [x] Source: "Make Polluters Pay", April '26 Newsletter (https://350seattle.org/2026/04/05/april-26-newsletter/). Headline: "Make Polluters Pay"; Summary: the item's welcome-call sentence; Image Description written from the item's photo (it had no alt text on the website).
+- [x] Link: "Paste your RSVP link here." Image Link: "Add a poster or picture of past engagement. This will make your post pop."
+- [x] Tests: unit 102/102.
+- [ ] Owner: re-paste Admin.gs, deploy a New version, run updateForm (it updates the help texts on the existing Form).

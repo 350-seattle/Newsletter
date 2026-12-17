@@ -47,12 +47,12 @@ var ADMIN = {
     'Team Name': 'Pick your team. Not listed? Choose Other and write your group\'s name in the next question. Example: Climate Justice',
     'Team or group name (if you chose Other)': 'Only if you picked Other above. This name is shown on your tile. Example: Rainier Beach Neighbors',
     'Contact Email': 'Use your team lead email or your 350seattle.org address. Updates from other addresses aren\'t used unless an organizer has added you. Used only for checking and follow-up; it is never published. Example: yourname@350seattle.org',
-    'Headline': 'Up to 70 characters. Say what to do or what happened. Example: Testify for clean buses at City Hall on Dec 9',
-    'One-Sentence Summary': 'One sentence, up to 160 characters. It appears in the email under your headline. Example: Join us at City Hall on Tuesday, Dec 9 at 2 PM to ask the council to fund 50 electric buses.',
+    'Headline': 'Up to 70 characters. Say what to do or what happened. Example: Make Polluters Pay',
+    'One-Sentence Summary': 'One sentence, up to 160 characters. It appears in the email under your headline. Example: We\'re hosting a virtual campaign welcome call on Monday, April 13th, 5:30-6:30pm that you don\'t want to miss.',
     'Blurb': 'Up to 150 words. The first sentence should say what and when. Example: On Tuesday, Dec 9 at 2 PM, the City Council votes on next year\'s transit budget. We\'re asking members to speak for one minute in support of 50 new electric buses. Sign up to testify at the link, or come watch and hold a sign. We\'ll meet in the lobby at 1:30 PM.',
-    'Link': 'Where "Read more" goes. Start with https:// Example: https://350seattle.org/events/clean-buses-hearing/',
-    'Image Link': 'Optional. A direct link to the picture (upload it to the WordPress media library and paste its link). A Google Drive sharing link will not display. Example: https://350seattle.org/wp-content/uploads/2026/12/bus-rally.jpg',
-    'Image Description': 'Optional, but please add one whenever there is an image. Describe the picture for readers using a screen reader. Example: Five volunteers holding a "Fund Clean Buses" banner outside City Hall.'
+    'Link': 'Paste your RSVP link here.',
+    'Image Link': 'Add a poster or picture of past engagement. This will make your post pop.',
+    'Image Description': 'Optional, but please add one whenever there is an image. Describe the picture for readers using a screen reader. Example: About 20 Make Polluters Pay volunteers outdoors in a park, holding purple and yellow signs that read "No Kings, No Oil-garchy" and "Make Billionaire Polluters Pay."'
   },
   LOG_COLS: ['When', 'Reminder', 'Team', 'Result', 'How', 'Issue'],
   NEEDED_TABS: ['Teams', 'Settings', 'Lists'],

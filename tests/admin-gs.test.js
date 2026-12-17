@@ -567,3 +567,14 @@ test('no limit on team leads: 120 leads are saved and reminded in emails of up t
   assert.match(refused.error, /daily email limit/);
   assert.equal(tight.mail.length, 0);
 });
+
+test('Form help texts use the real April 2026 Make Polluters Pay entry and the requested wording', () => {
+  const b = backend();
+  const help = b.sandbox.ADMIN.QUESTION_HELP;
+  assert.match(help['Headline'], /Example: Make Polluters Pay$/);
+  assert.match(help['One-Sentence Summary'], /Example: We're hosting a virtual campaign welcome call on Monday, April 13th, 5:30-6:30pm that you don't want to miss\.$/);
+  assert.equal(help['Link'], 'Paste your RSVP link here.');
+  assert.equal(help['Image Link'], 'Add a poster or picture of past engagement. This will make your post pop.');
+  assert.match(help['Image Description'], /Example: About 20 Make Polluters Pay volunteers/);
+  assert.match(help['Blurb'], /City Council votes on next year's transit budget/, 'blurb example kept');
+});
