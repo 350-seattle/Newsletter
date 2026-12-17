@@ -93,11 +93,22 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     isAcceptingResponses() { return this.accepting; },
     setAcceptingResponses(v) { this.accepting = v; },
     added: [],
+    helps: {},
     getItems(type) {
-      const listItems = Object.keys(lists).map((t, i) => ({ getTitle: () => t, getIndex: () => i, asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); }, getChoices: () => lists[t].map((v) => ({ getValue: () => v })) }) }));
-      const added = this.added.map((a) => ({ getTitle: () => a.title, kind: a.kind }));
-      if (type === 'TEXT') return added.filter((a) => a.kind === 'text');
-      return type ? listItems : listItems.concat(added);
+      const form = this;
+      const listItems = Object.keys(lists).map((t, i) => ({ list: t, getTitle: () => t, getType: () => 'LIST', getIndex: () => i,
+        getHelpText: () => form.helps[t] || '', setHelpText: (h) => { form.helps[t] = h; },
+        asListItem: () => ({ setChoiceValues: (v) => { lists[t] = JSON.parse(JSON.stringify(v)); }, getChoices: () => lists[t].map((v) => ({ getValue: () => v })) }) }));
+      const TYPES = { text: 'TEXT', section: 'SECTION_HEADER', image: 'IMAGE', choice: 'MULTIPLE_CHOICE' };
+      const added = this.added.map((a) => ({ ref: a, getTitle: () => a.title, kind: a.kind, getType: () => TYPES[a.kind],
+        getHelpText: () => a.help, setHelpText: (h) => { a.help = h; } }));
+      if (type === 'LIST') return listItems;
+      if (type) return added.filter((a) => a.getType() === type);
+      return listItems.concat(added);
+    },
+    deleteItem(it) {
+      if (it.list) delete lists[it.list];
+      else this.added.splice(this.added.indexOf(it.ref), 1);
     },
     item(kind) {
       const a = { kind, title: '', help: '', image: null, choices: [], required: null };
@@ -136,7 +147,7 @@ function backend({ tabs = realSheet(), email = 'anyone@350seattle.org', quota = 
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET' }, openById: () => ss, getActive: () => ss, flush() {} },
-    FormApp: { ItemType: { LIST: 'LIST', TEXT: 'TEXT' }, Alignment: { CENTER: 'CENTER' }, openByUrl: () => form, openById: () => form },
+    FormApp: { ItemType: { LIST: 'LIST', TEXT: 'TEXT', IMAGE: 'IMAGE' }, Alignment: { CENTER: 'CENTER' }, openByUrl: () => form, openById: () => form },
     MailApp: { sendEmail: (m) => { mail.push(m); }, getRemainingDailyQuota: () => quota - mail.length },
     ScriptApp: {
       getProjectTriggers: () => triggers.slice(),
@@ -193,7 +204,7 @@ test('adminState reads the real Teams, Lists, Settings and Form', () => {
   const s = b.post('adminState');
   assert.equal(s.ok, true, JSON.stringify(s));
   assert.equal(s.sheet.tabsBuilt, true);
-  assert.deepEqual(s.form, { exists: true, url: 'https://docs.google.com/forms/d/e/real/viewform', accepting: true, sizeQuestion: false });
+  assert.deepEqual(s.form, { exists: true, url: 'https://docs.google.com/forms/d/e/real/viewform', accepting: true });
   assert.equal(s.settings.issueTitle, 'December 2026');
   assert.equal(s.settings.deadline, '2026-12-11', 'a real date cell becomes yyyy-mm-dd');
   assert.equal(s.settings.firstReminderDays, 5);
@@ -415,42 +426,36 @@ test('every reminder is kept: the log only grows, keeps old rows, and is protect
   assert.equal(b.post('adminState').reminders.log.length, 20, 'Setup shows the latest 20');
 });
 
-test('addSizeQuestion (run in Apps Script) adds the question with a picture of each size, once', () => {
+test('updateForm removes Category and the tile size question, adds Other and an example on every question', () => {
   const b = backend();
-  assert.equal(b.post('adminState').form.sizeQuestion, false);
-  assert.equal(b.post('addSizeQuestion').ok, false, 'not something the builder can ask for');
-  assert.equal(b.form.added.length, 0);
-  assert.match(b.sandbox.addSizeQuestion(), /^Added the Preferred Tile Size question/);
-  const kinds = b.form.added.map((a) => a.kind + ':' + a.title);
-  assert.deepEqual(kinds, ['section:How big should your tile be?', 'image:Small', 'image:Standard', 'image:Wide', 'image:Full width', 'choice:Preferred Tile Size']);
-  assert.deepEqual(b.images.urls, ['small', 'standard', 'wide', 'full'].map((k) => 'https://350-seattle.github.io/Newsletter/form-examples/size-' + k + '.png'));
-  const q = b.form.added[5];
-  assert.deepEqual(q.choices, ['Small', 'Standard', 'Wide', 'Full width']);
-  assert.equal(q.required, false, 'teams can skip it');
-  assert.equal(b.post('adminState').form.sizeQuestion, true);
-  assert.match(b.sandbox.addSizeQuestion(), /already has/, 'not added twice');
-  assert.equal(b.form.added.length, 6);
+  const add = (kind, title, help) => { b.form.added.push({ kind, title, help: help || '', image: null, choices: [], required: null }); };
+  add('text', 'Headline', 'Up to 70 characters.');
+  add('text', 'Contact Email', 'old');
+  add('section', 'How big should your tile be?');
+  ['Small', 'Standard', 'Wide', 'Full width'].forEach((t) => add('image', t));
+  add('choice', 'Preferred Tile Size');
+  const msg = b.sandbox.updateForm();
+  assert.match(msg, /removed the Category question/);
+  assert.match(msg, /removed the Preferred Tile Size question/);
+  assert.match(msg, /Past answers are still in the Sheet/);
+  assert.equal(b.lists.Category, undefined, 'Category question gone');
+  assert.deepEqual(b.form.added.filter((x) => x.kind === 'image' || x.kind === 'section' || x.kind === 'choice'), [], 'tile size heading, pictures and question gone');
+  assert.deepEqual(b.lists['Team Name'].slice(-1), ['Other']);
+  const helpOf = (t) => (b.form.added.find((x) => x.title === t) || {}).help || b.form.helps[t];
+  ['Team Name', 'Headline', 'Contact Email', 'Team or group name (if you chose Other)'].forEach((t) => assert.match(helpOf(t), /Example: /, t));
+  assert.match(b.sandbox.updateForm(), /already up to date/, 'running again changes nothing');
 });
 
-test('if the pictures can\'t be fetched, the question is still added, with a warning', () => {
-  const b = backend();
-  b.images.fail = true;
-  assert.match(b.sandbox.addSizeQuestion(), /pictures couldn't be added/);
-  assert.deepEqual(b.form.added.map((a) => a.kind), ['section', 'choice']);
-});
-
-test('the items reply carries each team\'s preferred tile size', () => {
+test('the items reply ignores old Category and Preferred Tile Size answers (they stay in the Sheet)', () => {
   const b = backend();
   const sh = b.tab('Form Responses 1');
   sh.rows[0].push('Preferred Tile Size');
   sh.rows[2].push('Full width');
-  let r = b.post('items');
-  assert.equal(r.items[0].size, 'full');
-  sh.rows[2][14] = 'Something else';
-  assert.equal(b.post('items').items[0].size, '', 'unknown answers are ignored');
-  // Sheets without the column still work
-  const b2 = backend();
-  assert.equal(b2.post('items').items[0].size, '');
+  const r = b.post('items');
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].size, undefined);
+  assert.equal(r.items[0].category, undefined);
+  assert.equal(sh.rows[2][sh.rows[0].indexOf('Category')], 'Events', 'past answers are untouched');
 });
 
 test('leads separated by semicolons are separate people, each emailed; odd entries handled', () => {

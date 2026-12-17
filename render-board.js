@@ -14,10 +14,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var TEXT_FIELDS = ['id', 'team', 'category', 'headline', 'summary', 'blurb', 'linkLabel', 'imageAlt'];
+  // No category: the Form doesn't ask for one any more, and an older Sheet's
+  // Category column is ignored (never shown or published).
+  var TEXT_FIELDS = ['id', 'team', 'headline', 'summary', 'blurb', 'linkLabel', 'imageAlt'];
   // What teams write for readers. An email address typed here is one the team
   // wants people to use ("RSVP to events@..."), so it is kept and published.
-  // Everywhere else (team, category, id, links, picture addresses, and any
+  // Everywhere else (team, id, links, picture addresses, and any
   // contact/email column such as the Form's Contact Email) addresses are
   // still removed.
   var WRITTEN_FIELDS = ['headline', 'summary', 'blurb', 'linkLabel', 'imageAlt'];
@@ -408,9 +410,7 @@
             media +
             '<span class="n350-caption">' +
               (item.featured ? '<span class="n350-badge">Featured</span>' : '') +
-              '<span class="n350-meta"><span class="n350-team">' + escapeHtml(item.team) + '</span>' +
-                (item.team && item.category ? '<span class="n350-sep" aria-hidden="true">·</span>' : '') +
-                '<span class="n350-category">' + escapeHtml(item.category) + '</span></span>' +
+              '<span class="n350-meta"><span class="n350-team">' + escapeHtml(item.team) + '</span></span>' +
               '<span class="n350-headline">' + escapeHtml(item.headline) + '</span>' +
               '<span class="n350-toggle" aria-hidden="true"><span class="n350-toggle-open">Read the update +</span></span>' +
             '</span>' +
@@ -424,7 +424,6 @@
               '<div class="n350-card-head' + (hasImage ? ' n350-card-head--image' : '') + '" aria-hidden="true">' +
                 (hasImage ? '<img src="' + escapeHtml(imageUrl.toString()) + '" alt="" loading="lazy" decoding="async">' : '') +
                 '<div><span class="n350-card-team">' + escapeHtml(item.team) + '</span>' +
-                  '<span class="n350-card-meta">' + escapeHtml(item.category) + '</span>' +
                   '<span class="n350-card-headline">' + escapeHtml(item.headline) + '</span></div>' +
               '</div>' +
               '<div class="n350-card-text">' + paragraphs(item.blurb) + button + '</div>' +
@@ -491,7 +490,7 @@
   }
 
   /*
-   * Email summary for EveryAction, grouped by category in board order.
+   * Email summary for EveryAction: every item in board order.
    * Returns { html, text, links, previewUrl }.
    */
   function buildEmail(issue, items, boardUrl) {
@@ -523,9 +522,6 @@
       textParts.push('');
     }
     groups.forEach(function (g) {
-      htmlParts.push('<h3 style="font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.3;color:#4254B0;margin:24px 0 8px;">' +
-        escapeHtml(g.category) + '</h3>');
-      textParts.push(g.category.toUpperCase());
       g.items.forEach(function (item) {
         var url = isHttpUrl(item.link) ? emailLink(issue, item) : null;
         if (url) links.push({ id: item.id, team: item.team, url: url });
@@ -637,7 +633,7 @@
     var h2 = 'margin:0 0 10px;font-family:' + FONT + ';font-size:24px;line-height:1.2;font-weight:bold;color:#000000;';
     var h3 = 'margin:22px 0 8px;font-family:' + FONT + ';font-size:18px;line-height:1.3;font-weight:bold;color:#4254B0;';
 
-    // Items, grouped by category in board order (same as the plain email text).
+    // Items in board order (same as the plain email text).
     var groups = [];
     var byName = {};
     boardOrder(items || []).forEach(function (item) {
@@ -647,7 +643,7 @@
     });
     var itemLinks = [];
     var itemsHtml = groups.map(function (g) {
-      return '<h3 style="' + h3 + '">' + esc(g.name) + '</h3>\n' + g.items.map(function (item) {
+      return g.items.map(function (item) {
         var url = isHttpUrl(item.link) ? emailLink(issue, item) : null;
         if (url) itemLinks.push({ id: item.id, url: url });
         return '<p style="margin:0 0 16px;' + body + '"><strong>' + esc(item.headline) + '</strong><br>' +

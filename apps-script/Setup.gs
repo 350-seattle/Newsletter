@@ -71,9 +71,9 @@ function addSetupMenu_(ui) {
   if (typeof markApprovedAsSent === 'function') {
     menu.addSeparator().addItem('Mark approved blurbs as sent', 'markApprovedAsSent');
   }
-  // addSizeQuestion lives in Admin.gs.
-  if (typeof addSizeQuestion === 'function') {
-    menu.addItem('Add the tile size question to the Form', 'addSizeQuestion');
+  // updateForm lives in Admin.gs.
+  if (typeof updateForm === 'function') {
+    menu.addItem('Update the Form (remove Category and tile size, add examples)', 'updateForm');
   }
   // addOtherTeam lives in Admin.gs.
   if (typeof addOtherTeam === 'function') {
@@ -190,65 +190,63 @@ function refreshFormChoices() {
   form.getItems(FormApp.ItemType.LIST).forEach(function (item) {
     var title = item.getTitle();
     if (title === 'Team Name') { item.asListItem().setChoiceValues(teamChoices_(teams)); ensureOtherQuestion_(form, item); updated.push('Team Name (' + teams.length + ' + Other)'); }
-    if (title === 'Category') { item.asListItem().setChoiceValues(cats); updated.push('Category (' + cats.length + ')'); }
   });
   ui.alert('Dropdowns refreshed', updated.length ? 'Updated: ' + updated.join(', ') + '.' :
-    'No Team Name or Category dropdown found on the Form. Did someone rename the questions?', ui.ButtonSet.OK);
+    'No Team Name dropdown found on the Form. Did someone rename the question?', ui.ButtonSet.OK);
 }
 
 /* ================================================================
  * Questions (titles must match exactly; the automation finds columns by title)
  * ================================================================ */
 function addQuestions_(form, teams, cats, warnings) {
-  var teamItem = form.addListItem().setTitle('Team Name').setChoiceValues(teamChoices_(teams)).setRequired(true);
+  var teamItem = form.addListItem().setTitle('Team Name').setChoiceValues(teamChoices_(teams)).setRequired(true)
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Team Name'] : ''));
   ensureOtherQuestion_(form, teamItem);
 
   var email = form.addTextItem().setTitle('Contact Email')
-    .setHelpText(typeof CONTACT_HELP === 'string' ? CONTACT_HELP : 'Used only for follow-up. It is never published.').setRequired(true);
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Contact Email'] : 'Used only for follow-up. It is never published.')).setRequired(true);
   validate_(email, 'Contact Email', warnings, function () {
     return FormApp.createTextValidation().setHelpText('Please enter a valid email address.').requireTextIsEmail().build();
   });
 
-  form.addListItem().setTitle('Category').setChoiceValues(cats).setRequired(true);
 
   var headline = form.addTextItem().setTitle('Headline')
-    .setHelpText('Up to 70 characters. Say what to do or what happened.').setRequired(true);
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Headline'] : 'Up to 70 characters. Say what to do or what happened.')).setRequired(true);
   validate_(headline, 'Headline (70-character limit)', warnings, function () {
     return FormApp.createTextValidation().setHelpText('Please keep the headline to 70 characters or fewer.')
       .requireTextLengthLessThanOrEqualTo(70).build();
   });
 
   var summary = form.addParagraphTextItem().setTitle('One-Sentence Summary')
-    .setHelpText('One sentence, up to 160 characters. It appears on the board tile and in the email.').setRequired(true);
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['One-Sentence Summary'] : 'One sentence, up to 160 characters.')).setRequired(true);
   validate_(summary, 'One-Sentence Summary (160-character limit)', warnings, function () {
     return FormApp.createParagraphTextValidation().setHelpText('Please keep the summary to 160 characters or fewer.')
       .requireTextLengthLessThanOrEqualTo(160).build();
   });
 
   var blurb = form.addParagraphTextItem().setTitle('Blurb')
-    .setHelpText('Up to 150 words. The first sentence should say what and when.').setRequired(true);
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Blurb'] : 'Up to 150 words. The first sentence should say what and when.')).setRequired(true);
   validate_(blurb, 'Blurb (1,000-character limit)', warnings, function () {
     return FormApp.createParagraphTextValidation().setHelpText('Please keep the blurb to 1,000 characters (about 150 words) or fewer.')
       .requireTextLengthLessThanOrEqualTo(1000).build();
   });
 
   var link = form.addTextItem().setTitle('Link')
-    .setHelpText('Where "Read more" goes. Start with https://').setRequired(true);
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Link'] : 'Where "Read more" goes. Start with https://')).setRequired(true);
   validate_(link, 'Link', warnings, function () {
     return FormApp.createTextValidation().setHelpText('Please enter a full web address, starting with https://')
       .requireTextIsUrl().build();
   });
 
   var image = form.addTextItem().setTitle('Image Link')
-    .setHelpText('Optional. A direct link to the picture (upload it to the WordPress media library and paste its link). ' +
-      'A Google Drive sharing link will not display.').setRequired(false);
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Image Link'] : 'Optional. A direct link to the picture.')).setRequired(false);
   validate_(image, 'Image Link', warnings, function () {
     return FormApp.createTextValidation().setHelpText('Please enter a full web address, or leave this blank.')
       .requireTextIsUrl().build();
   });
 
   form.addTextItem().setTitle('Image Description')
-    .setHelpText('Optional, but please add one whenever there is an image. Describe the picture for readers using a screen reader.')
+    .setHelpText((typeof ADMIN === 'object' && ADMIN.QUESTION_HELP ? ADMIN.QUESTION_HELP['Image Description'] : 'Optional. Describe the picture for screen reader users.'))
     .setRequired(false);
 }
 
@@ -496,14 +494,13 @@ function readCategories_(ss) {
   return out;
 }
 
-function checkChoices_(teams, cats) {
+// The Form no longer asks for a category, so only the teams are checked.
+function checkChoices_(teams) {
   var msgs = [];
   if (!teams.length) msgs.push('The Teams tab has no active teams.');
-  if (!cats.length) msgs.push('The Lists tab has no categories.');
   var marker = SETUP.PLACEHOLDER_MARK;
   var hasExample = function (list) { return list.some(function (v) { return v.indexOf(marker) !== -1; }); };
   if (hasExample(teams)) msgs.push('The Teams tab still has an example row marked "' + marker + '". Replace it with a real team or set Active to No.');
-  if (hasExample(cats)) msgs.push('The Lists tab still has an example row marked "' + marker + '". Replace it with a real category.');
   return msgs.join('\n');
 }
 

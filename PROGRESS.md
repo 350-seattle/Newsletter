@@ -308,3 +308,12 @@ Owner: "Add a way to schedule the time and day the reminder will be sent"
 - [x] Setup: date + time boxes per reminder (prefilled), checks (first before final, final on or before the deadline); time inputs got the focus ring.
 - [x] Tests: unit 101/101 (schedule, reschedule, order, new deadline reset, run sends once, legacy daily trigger); browser 28/28 (new check 28).
 - [ ] Owner: re-paste Admin.gs, deploy a New version, then in Setup turn Automatic reminders off and on once (or just wait: the old daily trigger switches itself over).
+
+### Done: no Category or Preferred Tile Size on the Form; an example on every question (2026-12-17)
+Owner: "remove the category from the form. Make sure that past responses remain, but exclude category." / "Also remove preferred size and add examples to each question in the form." / "The builder site should still allow size adjustments"
+- [x] Builder ignores category everywhere: render-board drops it when cleaning items (even from an older Apps Script), no category on tiles or open cards, the email lists every item with no category headings; Arrange is one list (no group heading or group buttons). Setup's Sections box is gone.
+- [x] Builder ignores the team's requested size: every tile starts Standard (Wide when featured); the Size menu and drag-to-resize in Arrange are unchanged. Setup no longer mentions the tile size question.
+- [x] Apps Script: Api.gs no longer reads Category or Preferred Tile Size (columns and past answers stay in the Sheet). New Forms have neither question. Admin.gs ADMIN.QUESTION_HELP: help text with an example for every question, used by new Forms and by updateForm() (run once, or Newsletter Setup > Update the Form): removes Category and the tile size heading/pictures/question, adds Other + write-in, sets the examples. Replaces addSizeQuestion / addOtherTeam menu items.
+- [x] PNG export: the panel is made a whole number of pixels tall before capture, so no thin white line under the board.
+- [x] Tests: unit 101/101; browser 28/28 (checks 1, 17, 20, 22, 23 updated).
+- [ ] Owner: re-paste Admin.gs, Api.gs, Setup.gs; deploy a New version; run updateForm once.

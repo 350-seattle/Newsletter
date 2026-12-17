@@ -41,14 +41,12 @@ var API = {
   // Column titles on the response tab (the Form's question titles). Found by title, not position.
   COLS: {
     team: 'Team Name',
-    category: 'Category',
     headline: 'Headline',
     summary: 'One-Sentence Summary',
     blurb: 'Blurb',
     link: 'Link',
     image: 'Image Link',
     imageAlt: 'Image Description',
-    size: 'Preferred Tile Size',
     otherTeam: 'Team or group name (if you chose Other)',
     contact: 'Contact Email',
     approved: 'Approved',
@@ -132,7 +130,7 @@ function listItems_() {
   var col = columnIndexes_(values[0] || []);
   var missing = [];
   Object.keys(API.COLS).forEach(function (k) {
-    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'size' && k !== 'otherTeam' && k !== 'contact' && k !== 'sent') missing.push(API.COLS[k]);
+    if (col[k] === undefined && k !== 'image' && k !== 'imageAlt' && k !== 'otherTeam' && k !== 'contact' && k !== 'sent') missing.push(API.COLS[k]);
   });
   if (missing.length) throw apiError_('The Sheet is missing a column named: ' + missing.join(', ') + '.', false);
 
@@ -154,15 +152,13 @@ function listItems_() {
     items.push({
       id: 'row-' + (r + 1),
       team: teamName_(text_(row[col.team]), col.otherTeam === undefined ? '' : text_(row[col.otherTeam])),
-      category: text_(row[col.category]),
       headline: headline,
       summary: text_(row[col.summary]),
       blurb: text_(row[col.blurb]),
       link: text_(row[col.link]),
       linkLabel: 'Read more',
       image: col.image === undefined ? '' : text_(row[col.image]),
-      imageAlt: col.imageAlt === undefined ? '' : text_(row[col.imageAlt]),
-      size: col.size === undefined ? '' : sizeKey_(row[col.size])
+      imageAlt: col.imageAlt === undefined ? '' : text_(row[col.imageAlt])
     });
   }
   return { ok: true, issue: issueInfo_(ss), items: items, leftOut: leftOut };
@@ -172,16 +168,6 @@ function listItems_() {
 function teamName_(team, written) {
   if (/^other$/i.test(team) && written) return written.slice(0, 80);
   return team;
-}
-
-// The Form's "Preferred Tile Size" answer -> small | standard | wide | full ('' if none).
-function sizeKey_(v) {
-  var s = text_(v).toLowerCase();
-  if (/^small/.test(s)) return 'small';
-  if (/^standard/.test(s)) return 'standard';
-  if (/^wide/.test(s)) return 'wide';
-  if (/^full/.test(s)) return 'full';
-  return '';
 }
 
 function issueInfo_(ss) {

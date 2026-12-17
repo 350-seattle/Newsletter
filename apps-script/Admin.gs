@@ -3,9 +3,9 @@
  * ------------------------------------------------------------------
  * Reads and writes the real newsletter Sheet for the Setup page:
  *   Teams tab     Team Name | Lead Name | Lead Email | Active (Yes/No)
- *   Lists tab     Category (the news board's sections, one per row)
+ *   Lists tab     Category: no longer used (the Form doesn't ask for a category)
  *   Settings tab  Setting | Value | Notes   (rows found by their name)
- *   the linked Form (Team Name and Category dropdowns, open/closed)
+ *   the linked Form (Team Name dropdown, open/closed)
  *   Reminder Log  When | Reminder | Team | Result | How | Issue: one row per
  *                 team for every reminder ever sent, kept forever (rows are
  *                 only ever added, never changed or removed; no emails in it)
@@ -37,16 +37,23 @@ var ADMIN = {
   LISTS_TAB: 'Lists',
   SETTINGS_TAB: 'Settings',
   LOG_TAB: 'Reminder Log',
-  // The "Preferred Tile Size" question and its example pictures (public
-  // images on the builder's own GitHub Pages site).
+  // The old "Preferred Tile Size" question, its heading and its pictures:
+  // updateForm() takes them off the Form (past answers stay in the Sheet).
   SIZE_QUESTION: 'Preferred Tile Size',
-  SIZE_EXAMPLES_URL: 'https://350-seattle.github.io/Newsletter/form-examples/',
-  SIZE_CHOICES: [
-    ['small', 'Small', 'A quarter of the board\'s width.'],
-    ['standard', 'Standard', 'A third of the board\'s width. Most updates use this.'],
-    ['wide', 'Wide', 'Two thirds of the board\'s width.'],
-    ['full', 'Full width', 'The whole width of the board. Best for big announcements.']
-  ],
+  SIZE_HEADER: 'How big should your tile be?',
+  SIZE_PICTURES: ['Small', 'Standard', 'Wide', 'Full width'],
+  // Help text, with an example, for each Form question (by title).
+  QUESTION_HELP: {
+    'Team Name': 'Pick your team. Not listed? Choose Other and write your group\'s name in the next question. Example: Climate Justice',
+    'Team or group name (if you chose Other)': 'Only if you picked Other above. This name is shown on your tile. Example: Rainier Beach Neighbors',
+    'Contact Email': 'Use your team lead email or your 350seattle.org address. Updates from other addresses aren\'t used unless an organizer has added you. Used only for checking and follow-up; it is never published. Example: yourname@350seattle.org',
+    'Headline': 'Up to 70 characters. Say what to do or what happened. Example: Testify for clean buses at City Hall on Dec 9',
+    'One-Sentence Summary': 'One sentence, up to 160 characters. It appears in the email under your headline. Example: Join us at City Hall on Tuesday, Dec 9 at 2 PM to ask the council to fund 50 electric buses.',
+    'Blurb': 'Up to 150 words. The first sentence should say what and when. Example: On Tuesday, Dec 9 at 2 PM, the City Council votes on next year\'s transit budget. We\'re asking members to speak for one minute in support of 50 new electric buses. Sign up to testify at the link, or come watch and hold a sign. We\'ll meet in the lobby at 1:30 PM.',
+    'Link': 'Where "Read more" goes. Start with https:// Example: https://350seattle.org/events/clean-buses-hearing/',
+    'Image Link': 'Optional. A direct link to the picture (upload it to the WordPress media library and paste its link). A Google Drive sharing link will not display. Example: https://350seattle.org/wp-content/uploads/2026/12/bus-rally.jpg',
+    'Image Description': 'Optional, but please add one whenever there is an image. Describe the picture for readers using a screen reader. Example: Five volunteers holding a "Fund Clean Buses" banner outside City Hall.'
+  },
   LOG_COLS: ['When', 'Reminder', 'Team', 'Result', 'How', 'Issue'],
   NEEDED_TABS: ['Teams', 'Settings', 'Lists'],
   TEAM_COLS: ['Team Name', 'Lead Name', 'Lead Email', 'Active'],
@@ -429,7 +436,7 @@ function formInfo_(ss) {
   try { url = form.getPublishedUrl() || link; } catch (e) { /* keep the Settings link */ }
   var accepting = true;
   try { accepting = form.isAcceptingResponses(); } catch (e) { /* assume open */ }
-  return { exists: true, url: url, accepting: accepting, sizeQuestion: hasSizeQuestion_(form) };
+  return { exists: true, url: url, accepting: accepting };
 }
 
 function addFormUpdate_(reply, ss, title, choices, what) {
@@ -499,54 +506,74 @@ function adminCreateForm_() {
       }
     }
   }
-  // Added after the response tab is set up, so its column lands after the
-  // Status/Approved/Sent/Editor Notes columns instead of under them.
-  try { addSizeQuestion_(form, warnings); } catch (e) {
-    warnings.push('The tile size question couldn\'t be added. Run addSizeQuestion in Apps Script to add it.');
-  }
   writeFormLinks_(ss, form);
   return { ok: true, url: form.getPublishedUrl(), warnings: warnings };
 }
 
-/* ---------------- "Preferred Tile Size" on the Form ----------------
- * One picture per size (Small, Standard, Wide, Full width), then the
- * question. Optional for teams; the editor makes the final call in the
- * builder's Arrange step, where each tile starts at the size asked for. */
-function hasSizeQuestion_(form) {
-  try {
-    return form.getItems().some(function (it) { return it.getTitle() === ADMIN.SIZE_QUESTION; });
-  } catch (e) { return false; }
-}
-
-function addSizeQuestion_(form, warnings) {
-  if (hasSizeQuestion_(form)) return false;
-  form.addSectionHeaderItem().setTitle('How big should your tile be?')
-    .setHelpText('Pick the size you\'d like your update to be on the news board. The newsletter editor makes the final call.');
-  var pictures = 0;
-  ADMIN.SIZE_CHOICES.forEach(function (c) {
-    try {
-      var blob = UrlFetchApp.fetch(ADMIN.SIZE_EXAMPLES_URL + 'size-' + c[0] + '.png').getBlob();
-      form.addImageItem().setTitle(c[1]).setHelpText(c[2]).setImage(blob)
-        .setAlignment(FormApp.Alignment.CENTER).setWidth(600);
-      pictures++;
-    } catch (e) { /* the question still works without the picture */ }
-  });
-  if (pictures < ADMIN.SIZE_CHOICES.length) {
-    warnings.push('Some tile size example pictures couldn\'t be added. The question was added without them.');
+/* ---------------- Bring the existing Form up to date ----------------
+ * Run once from the Apps Script editor (pick updateForm, then Run) or the
+ * Sheet's Newsletter Setup menu. It:
+ *   - takes off the Category question,
+ *   - takes off the Preferred Tile Size question, its heading and pictures,
+ *   - makes sure Other is the last team, with its write-in question,
+ *   - puts the help text, with an example, on every question.
+ * Past answers stay in the Sheet (Google keeps a deleted question's column);
+ * the builder ignores the Category and Preferred Tile Size columns. */
+function updateForm() {
+  var form = linkedForm_(getSpreadsheet_());
+  var message;
+  if (!form) {
+    message = 'Couldn\'t find the newsletter Form. Create it first (Newsletter Setup > Create the Form).';
+  } else {
+    var done = [];
+    var removed = removeOldQuestions_(form);
+    if (removed.category) done.push('removed the Category question');
+    if (removed.size) done.push('removed the Preferred Tile Size question and its pictures');
+    var team = form.getItems(FormApp.ItemType.LIST).filter(function (it) { return it.getTitle() === 'Team Name'; })[0];
+    if (team) {
+      var list = team.asListItem();
+      list.setChoiceValues(teamChoices_(list.getChoices().map(function (c) { return c.getValue(); })));
+      if (ensureOtherQuestion_(form, team)) done.push('added the Other write-in question');
+    }
+    var helped = setQuestionHelp_(form);
+    if (helped) done.push('added examples to ' + helped + ' question' + (helped === 1 ? '' : 's'));
+    message = done.length ? 'Form updated: ' + done.join('; ') + '. Past answers are still in the Sheet.' : 'The Form was already up to date.';
   }
-  var q = form.addMultipleChoiceItem().setTitle(ADMIN.SIZE_QUESTION)
-    .setHelpText('Optional. If you skip this, your update uses Standard.');
-  q.setChoices(ADMIN.SIZE_CHOICES.map(function (c) { return q.createChoice(c[1]); })).setRequired(false);
-  return true;
+  Logger.log(message);
+  try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* run from the editor: the log shows it */ }
+  return message;
 }
 
-/**
- * Adds the "Preferred Tile Size" question (with a picture of each size) to
- * the newsletter Form. Run it yourself: in the Apps Script editor pick
- * addSizeQuestion in the function menu and click Run, or use the Sheet's
- * Newsletter Setup menu > "Add the tile size question to the Form".
- * Safe to run again: it never adds the question twice.
- */
+// Deletes the Category and Preferred Tile Size questions (and the tile size
+// heading and pictures). Returns what was removed.
+function removeOldQuestions_(form) {
+  var out = { category: 0, size: 0 };
+  form.getItems().forEach(function (it) {
+    var title = String(it.getTitle()).trim();
+    var type = String(it.getType());
+    if (title.toLowerCase() === 'category') { form.deleteItem(it); out.category++; return; }
+    if (title === ADMIN.SIZE_QUESTION || title === ADMIN.SIZE_HEADER ||
+        (type === String(FormApp.ItemType.IMAGE) && ADMIN.SIZE_PICTURES.indexOf(title) !== -1)) {
+      form.deleteItem(it);
+      out.size++;
+    }
+  });
+  return out;
+}
+
+// Puts each question's help text (with its example) on the Form. Returns how
+// many questions were changed.
+function setQuestionHelp_(form) {
+  var n = 0;
+  form.getItems().forEach(function (it) {
+    var help = ADMIN.QUESTION_HELP[String(it.getTitle()).trim()];
+    if (!help || typeof it.setHelpText !== 'function' || it.getHelpText() === help) return;
+    it.setHelpText(help);
+    n++;
+  });
+  return n;
+}
+
 /* ---------------- Who can send updates ---------------- */
 // The Form stays open to anyone with the link, but only updates sent from
 // these addresses (the Form's Contact Email answer) are used: any Lead Email
@@ -570,7 +597,7 @@ function senderFilter_(ss) {
 }
 
 // The Contact Email question tells people which address to use.
-var CONTACT_HELP = 'Use your team lead email or your 350seattle.org address. Updates from other addresses aren\'t used unless an organizer has added you. Used only for checking and follow-up; it is never published.';
+var CONTACT_HELP = ADMIN.QUESTION_HELP['Contact Email'];
 function updateContactHelp_(form) {
   var done = false;
   form.getItems(FormApp.ItemType.TEXT).forEach(function (it) {
@@ -593,7 +620,7 @@ function ensureOtherQuestion_(form, teamItem) {
   var has = form.getItems(FormApp.ItemType.TEXT).some(function (it) { return it.getTitle() === ADMIN.OTHER_QUESTION; });
   if (has) return false;
   var q = form.addTextItem().setTitle(ADMIN.OTHER_QUESTION)
-    .setHelpText('Only if you picked Other above. This name is shown on your tile.').setRequired(false);
+    .setHelpText(ADMIN.QUESTION_HELP[ADMIN.OTHER_QUESTION]).setRequired(false);
   if (teamItem) {
     try { form.moveItem(q.getIndex(), teamItem.getIndex() + 1); } catch (e) { /* stays at the end */ }
   }
@@ -621,23 +648,6 @@ function addOtherTeam() {
       message = '"Other" is now the last Team Name choice.' + (added ? ' Added the question "' + ADMIN.OTHER_QUESTION + '" right after it.' : '') +
         (helped ? ' The Contact Email question now says which address to use.' : '');
     }
-  }
-  Logger.log(message);
-  try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* run from the editor: the log shows it */ }
-  return message;
-}
-
-function addSizeQuestion() {
-  var form = linkedForm_(getSpreadsheet_());
-  var message;
-  if (!form) {
-    message = 'Couldn\'t find the newsletter Form. Create it first (Newsletter Setup > Create the Form), then run this again.';
-  } else {
-    var warnings = [];
-    var added = addSizeQuestion_(form, warnings);
-    message = added
-      ? 'Added the Preferred Tile Size question to the end of the Form, with a picture of each size.' + (warnings.length ? ' ' + warnings.join(' ') : '')
-      : 'The Form already has the Preferred Tile Size question. Nothing was changed.';
   }
   Logger.log(message);
   try { SpreadsheetApp.getUi().alert(message); } catch (e) { /* run from the editor: the log shows it */ }

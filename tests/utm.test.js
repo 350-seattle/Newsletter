@@ -73,13 +73,15 @@ test('every URL visible in the email text and HTML is a tagged link', () => {
   assert.ok(!/utm_source=website/.test(email.text + email.html), 'no board tags in the email');
 });
 
-test('email is grouped by category with a heading for each', () => {
-  const email = N350.buildEmail(issue, items, BOARD);
-  const cats = [...new Set(items.map((i) => i.category))];
+test('email lists every item in board order, with no category headings', () => {
+  const email = N350.buildEmail(issue, N350.sanitizeItems(items).items, BOARD);
+  const cats = [...new Set(require('../sample-data.json').items.map((i) => i.category).filter(Boolean))];
+  assert.ok(cats.length > 0, 'the sample data still has categories');
   cats.forEach((c) => {
-    assert.ok(email.text.includes(c.toUpperCase()), 'text heading ' + c);
-    assert.ok(email.html.includes('>' + N350.escapeHtml(c) + '</h3>'), 'html heading ' + c);
+    assert.ok(!email.text.includes(c.toUpperCase()), 'no text heading ' + c);
+    assert.ok(!email.html.includes('>' + N350.escapeHtml(c) + '</h3>'), 'no html heading ' + c);
   });
+  assert.ok((email.html.match(/<h3/g) || []).length <= 1, 'at most the In summary heading');
   items.forEach((i) => {
     assert.ok(email.text.includes(i.headline));
     assert.ok(email.text.includes(i.summary));
@@ -126,7 +128,7 @@ test('weekly summary sits at the top of the email and adds no links', () => {
   const email = N350.buildEmail(withRecap, items, BOARD);
   assert.ok(email.text.startsWith('IN SUMMARY…\n\nLots happening.\n\nSee you there.\n\n'));
   assert.ok(email.html.startsWith('<h3'));
-  assert.ok(email.html.indexOf('Lots happening.') < email.html.indexOf(N350.escapeHtml(items[0].category)));
+  assert.ok(email.html.indexOf('Lots happening.') < email.html.indexOf(N350.escapeHtml(items[0].headline)));
   assert.equal(email.links.length, items.length, 'no extra links');
   assert.deepEqual(email.text.match(/https?:\/\/\S+/g), email.links.map((l) => l.url));
 });

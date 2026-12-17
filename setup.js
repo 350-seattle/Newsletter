@@ -25,7 +25,6 @@
     var data = null;          // the last adminState reply
     var dirty = {};           // section id -> true when it has unsaved edits
     var teamsDraft = [];
-    var sectionsDraft = [];
     var lastSuggestion = '';
     var sending = false;
 
@@ -201,7 +200,6 @@
       return api.call('adminState', {}).then(function (reply) {
         data = reply;
         teamsDraft = copy(reply.teams || []);
-        sectionsDraft = (reply.sections || []).slice();
         Object.keys(dirty).forEach(function (k) { setDirty(k, false); });
         dirty = {};
         renderAll();
@@ -222,7 +220,6 @@
       return api.call('adminState', {}).then(function (reply) {
         data = reply;
         if (!dirty['sec-teams']) teamsDraft = copy(reply.teams || []);
-        if (!dirty['sec-sections']) sectionsDraft = (reply.sections || []).slice();
         renderStart();
         renderForm();
         if (!dirty['sec-issue']) renderIssue();
@@ -236,7 +233,6 @@
       renderIssue();
       renderForm();
       renderTeams();
-      renderSections();
       renderReminders();
     }
 
@@ -356,7 +352,7 @@
       var f = data.form || {};
       var c = clear(content('sec-form'));
       if (!f.exists) {
-        c.appendChild(el('p', { text: 'Create the Google Form that teams use to send their updates. It lists your active teams, suggests the sections below, and puts every answer in the Sheet. You only do this once.' }));
+        c.appendChild(el('p', { text: 'Create the Google Form that teams use to send their updates. It lists your active teams and puts every answer in the Sheet. You only do this once.' }));
         var create = button('form-create', 'Create the Form', '', createForm);
         var noTeams = activeTeamCount() === 0;
         off(create, noTeams);
@@ -394,11 +390,6 @@
         value: s.allowedEmails || '', onInput: function () { setDirty('sec-form', true); },
         help: 'Anyone can open the Form, but an update is only used if the email address its sender typed belongs to a team lead (Teams below), a 350seattle.org address, or listed here. Add people from one-off groups who pick "Other". Separate addresses with semicolons.' }));
       c.appendChild(el('div', { className: 'nb-setup-actions' }, [button('form-allowed-save', 'Save who can send updates', 'nb-btn--secondary', saveAllowed)]));
-      if (f.sizeQuestion === true) {
-        c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'The Form asks teams for a preferred tile size (Small, Standard, Wide or Full width), with a picture of each. In Arrange, each tile starts at the size its team asked for.' }));
-      } else if (f.sizeQuestion === false) {
-        c.appendChild(el('p', { className: 'nb-help', id: 'form-size-state', text: 'The Form doesn\'t ask for a preferred tile size yet. To add the question, run addSizeQuestion in Apps Script (or use the Sheet\'s Newsletter Setup menu).' }));
-      }
     }
 
     function saveAllowed() {
@@ -551,66 +542,6 @@
         else status('sec-teams', r.reply.formUpdated ? 'Saved. The Form\'s team list was updated too.'
           : (data.form.exists ? 'Saved. The Form\'s team list was not changed.' : 'Saved.'), 'ok');
         byId('teams-save').focus();
-      });
-    }
-
-    // ----------------------------------------------------------------
-    // Sections
-    // ----------------------------------------------------------------
-    function renderSections(focusId) {
-      var c = clear(content('sec-sections'));
-      c.appendChild(el('p', { className: 'nb-help', text: 'Suggestions for the Form\'s "Category" question, in this order. People filling in the Form can still type any section name. Up to 15, each up to 40 characters.' }));
-      var ol = el('ol', { className: 'nb-section-list' });
-      sectionsDraft.forEach(function (s, i) {
-        var id = 'section-' + i;
-        var input = el('input', { className: 'nb-input', id: id, type: 'text', maxlength: 40, autocomplete: 'off',
-          'aria-label': 'Section ' + (i + 1), 'aria-describedby': id + '-err' });
-        input.value = s;
-        input.addEventListener('input', function () { sectionsDraft[i] = this.value; setDirty('sec-sections', true); });
-        var remove = button(id + '-remove', 'Remove', 'nb-btn--secondary nb-btn--small', function () {
-          sectionsDraft.splice(i, 1);
-          setDirty('sec-sections', true);
-          renderSections(sectionsDraft.length ? 'section-' + Math.min(i, sectionsDraft.length - 1) : 'section-add');
-        });
-        remove.setAttribute('aria-label', 'Remove section ' + (i + 1));
-        ol.appendChild(el('li', {}, [el('div', { className: 'nb-copy-row' }, [input, remove]), el('p', { className: 'nb-field-msg', id: id + '-err' })]));
-      });
-      c.appendChild(ol);
-      var add = button('section-add', 'Add a section', 'nb-btn--secondary', function () {
-        if (blocked(this)) return;
-        sectionsDraft.push('');
-        setDirty('sec-sections', true);
-        renderSections('section-' + (sectionsDraft.length - 1));
-      });
-      off(add, sectionsDraft.length >= H.LIMITS.SECTIONS);
-      c.appendChild(el('div', { className: 'nb-setup-actions' }, [add, button('sections-save', 'Save sections', '', saveSections)]));
-      if (focusId && byId(focusId)) byId(focusId).focus();
-    }
-
-    function saveSections() {
-      var btn = this;
-      if (blocked(btn)) return;
-      var check = H.validateSections(sectionsDraft);
-      var first = null;
-      sectionsDraft.forEach(function (s, i) {
-        fieldMessage('section-' + i, check.items[i] || '');
-        if (check.items[i] && !first) first = 'section-' + i;
-      });
-      if (first || check.general) {
-        status('sec-sections', check.general || 'Fix the highlighted sections, then save again.', 'error');
-        if (first) byId(first).focus();
-        return;
-      }
-      run(btn, 'sec-sections', 'Saving the sections…', 'saveSections', { sections: check.clean }).then(function (r) {
-        if (!r.reply) return;
-        data.sections = r.reply.sections || check.clean;
-        sectionsDraft = data.sections.slice();
-        setDirty('sec-sections', false);
-        renderSections();
-        if (r.reply.warning) status('sec-sections', 'Saved. ' + r.reply.warning, 'warn');
-        else status('sec-sections', r.reply.formUpdated ? 'Saved. The Form\'s suggestions were updated too.'
-          : (data.form.exists ? 'Saved. The Form\'s suggestions were not changed.' : 'Saved.'), 'ok');
-        byId('sections-save').focus();
       });
     }
 
@@ -902,7 +833,6 @@
         Object.keys(dirty).forEach(function (k) { if (byId(k)) setDirty(k, false); });
         dirty = {};
         teamsDraft = [];
-        sectionsDraft = [];
       }
     };
   }

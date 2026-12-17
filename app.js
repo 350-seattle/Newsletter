@@ -685,10 +685,11 @@
   var SIZE_CHOICES = [['small', 'Small'], ['standard', 'Standard'], ['wide', 'Wide'], ['full', 'Full width']];
   var SIZE_NAMES = { small: 'Small', standard: 'Standard', wide: 'Wide', full: 'Full width' };
 
-  // A tile's size: what the editor picked here, else what the team asked for
-  // on the Form, else Wide for the featured item and Standard for the rest.
+  // A tile's size: what the editor picked here, else Wide for the featured
+  // item and Standard for the rest. (The Form no longer asks teams for a
+  // size; an older Sheet's Preferred Tile Size answers are ignored.)
   function sizeOf(key) {
-    return N350.tileSize({ featured: state.featured === key, size: state.sizes[key] || state.items[key].size });
+    return N350.tileSize({ featured: state.featured === key, size: state.sizes[key] });
   }
 
   function renderArrangeList() {
@@ -710,7 +711,9 @@
           moveButton('cat-down-' + ci, 'Move the ' + cat.name + ' group down', ci < state.categories.length - 1)
         ])
       ]);
-      section.appendChild(head);
+      // One list (no categories): no group heading or group buttons.
+      if (state.categories.length > 1) section.appendChild(head);
+      else { section.removeAttribute('aria-labelledby'); section.setAttribute('aria-label', 'Updates'); }
 
       var list = el('ol', { className: 'nb-items' });
       cat.keys.forEach(function (key, pos) {
@@ -745,7 +748,6 @@
                   return el('option', { value: c[0], selected: !state.custom[key] && sizeOf(key) === c[0], text: c[1] });
                 })))
             ]),
-            item.size ? el('span', { className: 'nb-item-asked', id: 'asked-' + key, text: 'Team asked for ' + SIZE_NAMES[item.size] }) : null,
             el('div', { className: 'nb-move' }, [
               moveButton('up-' + key, 'Move "' + headline + '" up', pos > 0),
               moveButton('down-' + key, 'Move "' + headline + '" down', pos < cat.keys.length - 1)
@@ -1517,6 +1519,10 @@
     Promise.resolve(document.fonts ? document.fonts.ready : null).then(function () {
       return waitForImages(grid);
     }).then(function () {
+      // A whole number of pixels tall, so the picture ends exactly on the
+      // panel's border (a fraction would leave a thin white line under it).
+      panel.style.boxSizing = 'border-box';
+      panel.style.height = Math.ceil(panel.getBoundingClientRect().height) + 'px';
       return window.htmlToImage.toPng(grid, {
         width: PNG_WIDTH,
         height: Math.ceil(grid.getBoundingClientRect().height),

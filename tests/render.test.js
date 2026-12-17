@@ -134,7 +134,7 @@ test('tiles use <details>/<summary> with the required content', () => {
   tiles.forEach((tile) => {
     assert.match(tile, /<details class="n350-details"><summary class="n350-summary">[\s\S]*<\/summary>/);
     assert.match(tile, /class="n350-team"/);
-    assert.match(tile, /class="n350-category"/);
+    assert.doesNotMatch(tile, /n350-category/, 'no category on tiles');
     assert.match(tile, /class="n350-headline"/);
     assert.match(tile, /<div class="n350-card-text"><p>/);
     assert.match(tile, /class="n350-button"/);
@@ -324,4 +324,15 @@ test('the EveryAction email has the required unsubscribe and address merge codes
   const bad = N350.buildEmailHtml(issue, [], Object.assign({ footer: { unsubscribe: '<a href="javascript:x">', address: 'Main St' } }, opts));
   assert.doesNotMatch(bad.html, /javascript:|Main St/);
   assert.match(bad.html, /\{\{UnsubscribeLink\}\}/);
+});
+
+test('category from an older Sheet is ignored everywhere (board, card, email)', () => {
+  const raw = [{ id: 'row-2', team: 'Climate Justice', category: 'Secret Category Name', headline: 'Rally Friday', summary: 's', blurb: 'b', link: 'https://example.org/' }];
+  const clean = N350.sanitizeItems(raw);
+  assert.equal(clean.items[0].category, undefined);
+  const out = N350.render({ title: 'December 2026', slug: 'dec-26-newsletter' }, clean.items, {});
+  assert.ok(!out.html.includes('Secret Category Name'));
+  const email = N350.buildEmailHtml({ title: 'December 2026', slug: 'dec-26-newsletter' }, clean.items, { boardUrl: 'https://350seattle.org/x/', imageUrl: 'https://example.org/b.png' });
+  assert.ok(!email.html.includes('Secret Category Name'));
+  assert.ok(!N350.buildEmail({ slug: 'dec-26-newsletter' }, clean.items, 'https://350seattle.org/x/').text.includes('SECRET'));
 });

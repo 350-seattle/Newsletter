@@ -228,12 +228,12 @@ try {
   await page.goto(ORIGIN + '/index.html?demo=1', { waitUntil: 'networkidle0' });
   await waitStep(page, 3);
   const tiles0 = await shadowCount(page, '#preview-arrange', '.n350-tile');
-  // arrange: leave one out, feature one, move one, move a category
+  // arrange: leave one out, feature one, move one (one list: no category groups)
   const ids = await page.$$eval('#arrange-list input[id^="inc-"]', (els) => els.map((e) => e.id));
   await page.click('#' + ids[1]);
   await page.click('#feat-4');
   await page.click('#down-0');
-  await page.click('#cat-down-0');
+  if (await page.$('#cat-down-0')) throw new Error('category group buttons should be gone');
   const tiles1 = await shadowCount(page, '#preview-arrange', '.n350-tile');
   const featuredFirst = await page.evaluate(() => {
     const first = document.querySelector('#preview-arrange').shadowRoot.querySelector('.n350-tile');
@@ -1250,10 +1250,10 @@ try {
   const warn = await waitStatus(page, 'sec-teams', /Saved|said/);
   const warnClass = await page.$eval('#sec-teams .nb-status', (e) => e.className);
   // forbidden on a save
-  overrides.saveSections = { ok: false, error: 'Only newsletter admins can do that.', forbidden: true };
-  await setValue(page, '#section-0', 'Take action now');
-  await page.click('#sections-save');
-  const forbidden = await waitStatus(page, 'sec-sections', /admins/);
+  overrides.saveTeams = { ok: false, error: 'Only newsletter admins can do that.', forbidden: true };
+  await setValue(page, '#team-1-leadNames', 'Ben; Cam');
+  await page.click('#teams-save');
+  const forbidden = await waitStatus(page, 'sec-teams', /admins/);
   // reauth on a save: the sign-in is forgotten
   overrides.saveSettings = { ok: false, error: 'Please sign in again.', reauth: true };
   await setValue(page, '#issue-title', 'January 2027');
@@ -1449,7 +1449,7 @@ try {
     if (f.id === 'rem-send-final') break;
   }
   const needed = ['issue-title', 'issue-slug', 'issue-deadline', 'issue-save', 'issue-new', 'form-create', 'team-0-name', 'team-0-active', 'team-0-remove',
-    'team-add', 'teams-save', 'section-0', 'section-add', 'sections-save', 'rem-first', 'rem-body', 'rem-save', 'rem-auto', 'rem-test',
+    'team-add', 'teams-save', 'rem-first', 'rem-body', 'rem-save', 'rem-auto', 'rem-test',
     'rem-send-first', 'rem-send-final'];
   const missed = needed.filter((id) => !seen.has(id));
   notes.keyboard = missed.length === 0 && invisible.length === 0;
@@ -1588,10 +1588,10 @@ try {
   const selects = await page.$$eval('#arrange-list select[id^="size-"]', (els) => els.map((e) => ({ id: e.id, value: e.value, label: e.labels[0] && e.labels[0].textContent })));
   const incs = await page.$$eval('#arrange-list input[id^="inc-"]', (els) => els.length);
   notes.onePerItem = selects.length === incs && selects.every((s) => /^Size/.test(s.label));
-  // Every tile starts Standard, except the sample item whose team asked for Small on the Form.
-  notes.defaults = selects.every((s) => s.value === (s.id === 'size-7' ? 'small' : 'standard'));
-  notes.askedShown = await page.evaluate(() => document.getElementById('asked-7') && document.getElementById('asked-7').textContent === 'Team asked for Small' &&
-    !document.getElementById('asked-0'));
+  // Every tile starts Standard: the Form no longer asks teams for a size, and an
+  // old answer (the sample item asked for Small) is ignored.
+  notes.defaults = selects.every((s) => s.value === 'standard');
+  notes.noAskedNote = await page.evaluate(() => !document.querySelector('.nb-item-asked'));
   // Featuring an item makes it wide by default
   const k0 = selects[0].id.slice(5);
   const k1 = selects[1].id.slice(5);
@@ -1657,26 +1657,26 @@ try {
 
 
 // ============================================================= CHECK 23
-// Setup: no button for the tile size question; it says to add it in Apps Script.
+// Setup: nothing about the removed Form questions (tile size, Category sections).
 try {
   const notes = {};
   const state = SetupFake.sampleState(ADMIN_EMAIL);
-  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true, sizeQuestion: false };
+  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true };
   const fake = SetupFake.create({ state });
   const page = await newPage({ width: 1280, mock: setupMock(fake) });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
   await signInHere(page);
   await page.waitForFunction(() => !document.getElementById('setup-link').hidden, { timeout: 10000 });
   await page.click('#setup-link');
-  await page.waitForSelector('#form-size-state', { timeout: 10000 });
-  notes.noButton = await page.evaluate(() => !document.getElementById('form-add-size'));
-  notes.pointsToAppsScript = await page.evaluate(() => /run addSizeQuestion in Apps Script/.test(document.getElementById('form-size-state').textContent));
+  await page.waitForSelector('#form-url', { timeout: 10000 });
+  notes.noButton = await page.evaluate(() => !document.getElementById('form-add-size') && !document.getElementById('form-size-state'));
+  notes.noSections = await page.evaluate(() => !document.getElementById('sec-sections') && !/tile size|Category/i.test(document.getElementById('sec-form').textContent));
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
-  record(23, 'Setup: tile size question is added in Apps Script, not the builder', failed.length === 0,
-    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'no button; the Form section says to run addSizeQuestion in Apps Script');
+  record(23, 'Setup: nothing about the removed tile size and Category questions', failed.length === 0,
+    (failed.length ? 'failed: ' + failed.join(', ') + '; ' : '') + 'no tile size note or button, no Sections box, the Form section mentions neither');
   await page.browserContext().close();
 } catch (e) {
-  record(23, 'Setup: tile size question is added in Apps Script, not the builder', false, String(e && e.stack || e));
+  record(23, 'Setup: nothing about the removed tile size and Category questions', false, String(e && e.stack || e));
 }
 
 // ============================================================= CHECK 24
@@ -1905,7 +1905,7 @@ try {
 try {
   const notes = {};
   const state = SetupFake.sampleState(ADMIN_EMAIL);
-  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true, sizeQuestion: true };
+  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true };
   const fake = SetupFake.create({ state });
   const page = await newPage({ width: 1280, mock: setupMock(fake) });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
@@ -1953,7 +1953,7 @@ try {
 try {
   const notes = {};
   const state = SetupFake.sampleState(ADMIN_EMAIL);
-  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true, sizeQuestion: true };
+  state.form = { exists: true, url: 'https://forms.gle/fake-form', accepting: true };
   const fake = SetupFake.create({ state });
   const page = await newPage({ width: 1280, mock: setupMock(fake) });
   await page.goto(ORIGIN + '/index.html', { waitUntil: 'networkidle0' });
