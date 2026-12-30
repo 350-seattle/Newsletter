@@ -35,6 +35,27 @@
   var EMAIL_RE = /[A-Z0-9._%+'-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
   var FILE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|tiff?|pdf)$/i;
 
+  // A Google Drive share link (drive.google.com/file/d/<id>/view, open?id=,
+  // uc?id=, thumbnail?id=) opens Drive's viewer page, not the picture, so a
+  // tile can't show it. Turn it into the picture's direct address. The file
+  // must be shared as "Anyone with the link". Anything else is left alone.
+  var DRIVE_HOST_RE = /^(drive|docs)\.google\.com$/i;
+  var DRIVE_ID_RE = /^[A-Za-z0-9_-]{10,200}$/;
+  function driveImageUrl(value) {
+    var s = String(value == null ? '' : value).trim();
+    var m = /^https?:\/\/([^/?#]+)([^?#]*)(\?[^#]*)?/i.exec(s);
+    if (!m || !DRIVE_HOST_RE.test(m[1])) return s;
+    var id = '';
+    var path = /\/file\/(?:u\/\d+\/)?d\/([^/?#]+)/.exec(m[2]);
+    if (path) id = path[1];
+    else if (m[3]) {
+      var q = /[?&]id=([^&]+)/.exec(m[3]);
+      if (q) id = q[1];
+    }
+    if (!DRIVE_ID_RE.test(id)) return s;
+    return 'https://lh3.googleusercontent.com/d/' + id + '=w1600';
+  }
+
   function findEmails(text) {
     var found = String(text).match(EMAIL_RE) || [];
     return found.filter(function (m) { return !FILE_EXT_RE.test(m); });
@@ -203,6 +224,7 @@
           warnings.push({ id: item.id, field: f, message: 'Removed an email address from the ' + f + ' of "' + label + '".' });
         }
       });
+      if (item.image) item.image = driveImageUrl(item.image);
       URL_FIELDS.forEach(function (f) {
         if (item[f] && containsEmail(item[f])) {
           item[f] = '';
@@ -745,6 +767,7 @@
     previewAltText: previewAltText,
     containsEmail: containsEmail,
     removeEmails: removeEmails,
+    driveImageUrl: driveImageUrl,
     wordCount: wordCount,
     LIMITS: { SUMMARY_MAX: SUMMARY_MAX, BLURB_MAX_WORDS: BLURB_MAX_WORDS, MIN_ITEMS: MIN_ITEMS, RECAP_MAX_WORDS: RECAP_MAX_WORDS }
   };

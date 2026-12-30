@@ -139,6 +139,20 @@ function listItems_() {
   var isAllowed = col.contact !== undefined && typeof senderFilter_ === 'function' ? senderFilter_(ss) : null;
   var leftOut = [];
   var items = [];
+  // Left-out notices are only for this issue: updates sent on or after
+  // "Issue Opens" in Settings. Older ones are old issues' leftovers.
+  var tsCol = (values[0] || []).map(function (h) { return String(h).trim().toLowerCase(); }).indexOf('timestamp');
+  var opens = '';
+  var tz = '';
+  if (typeof readSettings_ === 'function' && typeof isoDate_ === 'function' && typeof tz_ === 'function') {
+    opens = readSettings_(ss).issueOpens || '';
+    tz = tz_(ss);
+  }
+  var thisIssue = function (row) {
+    if (!opens || tsCol === -1) return true;
+    var day = isoDate_(row[tsCol], tz);
+    return !day || day >= opens;
+  };
   for (var r = 1; r < values.length; r++) {
     var row = values[r];
     if (!isTrue_(row[col.approved])) continue;
@@ -146,7 +160,7 @@ function listItems_() {
     var headline = text_(row[col.headline]);
     if (!headline && !text_(row[col.blurb])) continue; // an empty row
     if (isAllowed && !isAllowed(row[col.contact])) {
-      leftOut.push({ team: text_(row[col.team]).slice(0, 100), headline: headline.slice(0, 120) });
+      if (thisIssue(row)) leftOut.push({ team: text_(row[col.team]).slice(0, 100), headline: headline.slice(0, 120) });
       continue;
     }
     items.push({

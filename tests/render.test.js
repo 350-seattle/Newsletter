@@ -336,3 +336,21 @@ test('category from an older Sheet is ignored everywhere (board, card, email)', 
   assert.ok(!email.html.includes('Secret Category Name'));
   assert.ok(!N350.buildEmail({ slug: 'dec-26-newsletter' }, clean.items, 'https://350seattle.org/x/').text.includes('SECRET'));
 });
+
+test('Google Drive share links become direct image addresses; other links are left alone', () => {
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_0123';
+  const want = 'https://lh3.googleusercontent.com/d/' + id + '=w1600';
+  [
+    'https://drive.google.com/file/d/' + id + '/view?usp=sharing',
+    'https://drive.google.com/file/d/' + id + '/view?usp=drive_link',
+    'https://drive.google.com/file/u/0/d/' + id + '/view',
+    'https://drive.google.com/open?id=' + id,
+    'https://drive.google.com/uc?export=view&id=' + id,
+    'https://docs.google.com/uc?id=' + id,
+    'https://drive.google.com/thumbnail?id=' + id + '&sz=w1000'
+  ].forEach((u) => assert.equal(N350.driveImageUrl(u), want, u));
+  ['https://example.org/photo.jpg', 'https://drive.google.com/drive/folders/abc', 'https://evil.example/file/d/' + id + '/view', 'https://drive.google.com.evil.example/file/d/' + id]
+    .forEach((u) => assert.equal(N350.driveImageUrl(u), u, u));
+  const out = N350.sanitizeItems([{ id: 'a', headline: 'h', image: 'https://drive.google.com/file/d/' + id + '/view?usp=sharing' }]);
+  assert.equal(out.items[0].image, want);
+});

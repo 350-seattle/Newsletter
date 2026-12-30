@@ -329,3 +329,8 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 - The Issues list only shows posts already on the website, so the issue still collecting updates had no way in from that list.
 - Under "Collecting updates for: …" there is now an **Open <issue title>** button. If that issue is already open in this tab it carries on; otherwise it starts it fresh (asking first if something else is open) and loads its updates from the Sheet.
 - Front end only (app.js, home.js); cache tag 2026-12-30a. e2e check 21 covers it.
+
+## 2026-12-30 — Fewer "left out" notices; Google Drive images show
+- Left-out notices now only cover updates sent on or after "Issue Opens" (Settings). Older approved-but-unsent rows from past issues stay quiet (still not used). All notices are merged into one line naming up to 5. Api.gs changed (282 → ~297 lines).
+- Image links from Google Drive (file/d/<id>/view, open?id=, uc?id=, thumbnail?id=) are turned into the direct picture address https://lh3.googleusercontent.com/d/<id>=w1600 in sanitizeItems. The Drive file must be shared "Anyone with the link". The host allows CORS, so the PNG export can read it.
+- Cache tag 2026-12-30b. Unit 104, e2e 28/28.

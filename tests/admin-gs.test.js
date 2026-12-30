@@ -578,3 +578,21 @@ test('Form help texts use the real April 2026 Make Polluters Pay entry and the r
   assert.match(help['Image Description'], /Example: About 20 Make Polluters Pay volunteers/);
   assert.match(help['Blurb'], /City Council votes on next year's transit budget/, 'blurb example kept');
 });
+
+test('left-out notices only cover updates sent since "Issue Opens"; older ones stay quiet', () => {
+  const b = backend();
+  const sh = b.tab('Form Responses 1');
+  const contact = sh.rows[0].indexOf('Contact Email');
+  sh.rows[2][contact] = 'stranger@elsewhere.example'; // sent 2026-12-02
+  // No Issue Opens yet: it is named
+  assert.equal(b.post('items').leftOut.length, 1);
+  // The issue opened after it was sent: an old issue's leftover, not named
+  b.tab('Settings').rows.push(['Issue Opens', '2026-12-05', '']);
+  let r = b.post('items');
+  assert.deepEqual(r.leftOut, []);
+  assert.equal(r.items.length, 0, 'still not used');
+  // Opened on or before the day it was sent: named
+  b.tab('Settings').rows.find((x) => x[0] === 'Issue Opens')[1] = '2026-12-02';
+  r = b.post('items');
+  assert.deepEqual(r.leftOut, [{ team: 'Climate Justice', headline: 'Rally Friday' }]);
+});

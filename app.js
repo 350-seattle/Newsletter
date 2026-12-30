@@ -298,13 +298,18 @@
     next.sourceWarnings = cleanIssue.warnings.concat(cleanItems.warnings);
     // Approved updates the Sheet left out: sent from an address that isn't
     // allowed. Only the team and headline come back (never the address).
-    if (Array.isArray(data.leftOut)) {
-      data.leftOut.slice(0, 50).forEach(function (o) {
+    // One notice for all of them, naming up to 5, so the list stays short.
+    if (Array.isArray(data.leftOut) && data.leftOut.length) {
+      var names = data.leftOut.slice(0, 5).map(function (o) {
         var team = N350.removeEmails(String((o && o.team) || '')).slice(0, 100);
         var headline = N350.removeEmails(String((o && o.headline) || '')).slice(0, 120);
-        next.sourceWarnings.push({ id: null, field: 'sender', message: 'Left out "' + (headline || 'an update') + '"' + (team ? ' (' + team + ')' : '') +
-          ': it was sent from an email address that isn\'t a team lead, a 350seattle.org address or on the allowed list. To use it, add the sender under Setup → Form → "Who else can send updates", then load again.' });
+        return '"' + (headline || 'an update') + '"' + (team ? ' (' + team + ')' : '');
       });
+      var more = data.leftOut.length - names.length;
+      next.sourceWarnings.push({ id: null, field: 'sender', message: 'Left out ' +
+        (data.leftOut.length === 1 ? '1 update' : data.leftOut.length + ' updates') + ' for this issue: ' + names.join(', ') +
+        (more > 0 ? ' and ' + more + ' more' : '') +
+        '. They were sent from an email address that isn\'t a team lead, a 350seattle.org address or on the allowed list. To use one, add the sender under Setup → Form → "Who else can send updates", then load again.' });
     }
     // The Sheet may send a draft summary; the volunteer can rewrite it.
     next.weekSummary = cleanIssue.issue.weekSummary;

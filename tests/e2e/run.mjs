@@ -1947,7 +1947,7 @@ try {
   await waitStep(p2, 2);
   await p2.click('#load-btn');
   await waitStep(p2, 3);
-  notes.leftOutShown = await p2.evaluate(() => /Left out "Block party" \(Rainier Beach Neighbors\)/.test(document.getElementById('messages').textContent) &&
+  notes.leftOutShown = await p2.evaluate(() => /Left out 1 update for this issue: "Block party" \(Rainier Beach Neighbors\)/.test(document.getElementById('messages').textContent) &&
     /Who else can send updates/.test(document.getElementById('messages').textContent) && !/@/.test(document.getElementById('messages').textContent));
   await p2.browserContext().close();
   const failed = Object.entries(notes).filter(([, v]) => !v).map(([k]) => k);
