@@ -1564,7 +1564,7 @@ try {
   await page.click('#home-link');
   await page.waitForFunction(() => document.getElementById('home-open-current'), { timeout: 10000 });
   notes.openLabel = await page.evaluate(() => /^Open \S/.test(document.getElementById('home-open-current').textContent));
-  await page.click('#home-open-current');
+  await page.evaluate(() => document.getElementById('home-open-current').click());
   const asked = await page.waitForFunction(() => document.getElementById('ask-dialog').open || document.getElementById('home-page').hidden, { timeout: 10000 }).then(() => page.evaluate(() => !!document.querySelector('#ask-dialog[open]')));
   if (asked) { await page.click('#ask-confirm'); await closedDialog(page); }
   await waitStep(page, 3);
