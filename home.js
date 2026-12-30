@@ -95,6 +95,11 @@
       if (cur.title || cur.deadline) {
         c.appendChild(el('p', { className: 'nb-home-current', text: 'Collecting updates for: ' + (cur.title || '(no title yet)') +
           (cur.deadline ? ', due ' + niceDate(cur.deadline) : '') + '. Change this under Setup and reminders.' }));
+        if (cur.title) {
+          c.appendChild(el('div', { className: 'nb-home-buttons' }, [
+            button('home-open-current', 'Open ' + cur.title, '', function () { api.openCurrentIssue(cur.title); })
+          ]));
+        }
       }
       if (data.issuesError) {
         c.appendChild(el('p', { className: 'nb-msg nb-msg--warning', text: 'Past issues couldn\'t be loaded from the website: ' + data.issuesError }));

@@ -1560,6 +1560,15 @@ try {
   await page.click('#home-continue');
   await waitStep(page, 3);
   notes.continueKeeps = await page.evaluate(() => document.querySelectorAll('#arrange-list .nb-item-headline').length > 0);
+  // "Open <issue>" beside "Collecting updates for": opens the issue Setup is collecting for, with its updates loaded
+  await page.click('#home-link');
+  await page.waitForFunction(() => document.getElementById('home-open-current'), { timeout: 10000 });
+  notes.openLabel = await page.evaluate(() => /^Open \S/.test(document.getElementById('home-open-current').textContent));
+  await page.click('#home-open-current');
+  const asked = await page.waitForFunction(() => document.getElementById('ask-dialog').open || document.getElementById('home-page').hidden, { timeout: 10000 }).then(() => page.evaluate(() => !!document.querySelector('#ask-dialog[open]')));
+  if (asked) { await page.click('#ask-confirm'); await closedDialog(page); }
+  await waitStep(page, 3);
+  notes.openCurrent = await page.evaluate(() => document.querySelectorAll('#arrange-list .nb-item-headline').length > 0);
   // Sign out from home → the sign-in page
   await page.click('#home-link');
   await page.waitForFunction(() => !document.getElementById('home-page').hidden, { timeout: 10000 });

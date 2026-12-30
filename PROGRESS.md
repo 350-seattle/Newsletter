@@ -324,3 +324,8 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 - [x] Link: "Paste your RSVP link here." Image Link: "Add a poster or picture of past engagement. This will make your post pop."
 - [x] Tests: unit 102/102.
 - [ ] Owner: re-paste Admin.gs, deploy a New version, run updateForm (it updates the help texts on the existing Form).
+
+## 2026-12-30 — "Open <issue>" button on the home page
+- The Issues list only shows posts already on the website, so the issue still collecting updates had no way in from that list.
+- Under "Collecting updates for: …" there is now an **Open <issue title>** button. If that issue is already open in this tab it carries on; otherwise it starts it fresh (asking first if something else is open) and loads its updates from the Sheet.
+- Front end only (app.js, home.js); cache tag 2026-12-30a. e2e check 21 covers it.

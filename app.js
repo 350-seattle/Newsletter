@@ -2098,8 +2098,21 @@
     else window.location.hash = '#steps';
   }
 
-  function newIssue() {
-    var btn = $('#home-new-issue');
+  // "Open <issue>" on the home page: the issue Setup is collecting for.
+  // If it's already open in this tab, carry on; otherwise start it fresh
+  // and load its updates from the Sheet.
+  function openCurrentIssue(title) {
+    var open = hasData() && !state.demo && state.issue && state.issue.title;
+    if (open && title && String(state.issue.title).trim() === String(title).trim()) {
+      continueIssue();
+      return;
+    }
+    newIssue({ load: true, returnFocus: $('#home-open-current') });
+  }
+
+  function newIssue(opts) {
+    opts = opts || {};
+    var btn = opts.returnFocus || $('#home-new-issue');
     var go = hasData() ? openConfirm({
       title: 'Create a new issue?',
       body: [el('p', { text: 'This clears ' + issueInProgress() + ' from this tab. Anything already published stays on the website, and the blurbs stay in the Sheet.' })],
@@ -2119,6 +2132,7 @@
       clearMessages();
       if (window.location.search) window.history.replaceState(null, '', window.location.pathname + window.location.hash);
       continueIssue();
+      if (opts.load) loadFromSheet();
     });
   }
 
@@ -2243,7 +2257,8 @@
       asUserError: asUserError,
       issueInProgress: issueInProgress,
       continueIssue: continueIssue,
-      newIssue: newIssue
+      newIssue: function () { newIssue(); },
+      openCurrentIssue: openCurrentIssue
     });
     setupPage = window.N350SetupPage.create({
       el: el,
