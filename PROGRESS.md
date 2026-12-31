@@ -343,3 +343,8 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 - New backend action uploadBoardImage (Wordpress.gs): takes the board picture as base64 PNG/JPEG (checked by its first bytes, max 2.6M chars), uploads it to the WordPress Media Library as <slug>-news-board.jpg, sets alt text and title, returns source_url. Earlier uploads are kept (a sent email may show them). wpRequest_ split into wpAuth_/wpSend_.
 - Builder: captureBoard(kind) makes the PNG (download) or a JPEG (upload). After a live publish the picture is uploaded and step E's address filled in; "Put the picture on the website" redoes it.
 - Re-paste Api.gs and Wordpress.gs, deploy a New version. Unit 107, e2e 28/28.
+
+## 2026-12-30 — Publish and share: three steps
+- Step 4 is now A Publish to website, B Email for EveryAction (picture put on the website automatically; "The news board picture" holds the redo button and address box), C After the email goes out.
+- The old B (preview image, link, alt), C (email text) and D (Download HTML) moved into one collapsed "Doing it by hand" section (same IDs). A found-on-the-website issue also gets its picture uploaded when none is set.
+- README updated. Cache tag 2026-12-30f. Unit 107, e2e 28/28 (check 1 checks the three letters and that the section starts collapsed).

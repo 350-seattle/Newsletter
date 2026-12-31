@@ -1304,7 +1304,7 @@
       renderShare();
       showMessage('success', draft
         ? 'Saved as a draft on the website. It isn\'t public yet, and this link only works while you\'re signed in to WordPress.'
-        : 'Published! The board is live on the website. Copy its link below. The picture for the email is being put on the website too (see E).');
+        : 'Published! The board is live on the website. Copy its link below. The picture for the email is being put on the website too, for the email in B.');
       $('#published-url').focus();
       if (!draft) putImageOnWebsite(true);
     }).catch(function (err) {
@@ -1329,10 +1329,12 @@
     state.publishedStatus = draft ? 'draft' : 'publish';
     save();
     renderShare();
+    // Live, and no picture for the email yet: put it on the website now.
+    if (!draft && !state.emailImageUrl) putImageOnWebsite(true);
     if (quiet) return;
     showMessage('success', (how === 'pasted' ? 'Using the link you pasted. ' : 'Found this issue on the website. ') +
       (draft ? 'It\'s a draft there, so the email\'s image link waits until it\'s published.'
-        : 'Its link is below, and the image link for the email is ready in B. Publishing again updates the same post.'));
+        : 'Its link is below, and the email in B is being made ready. Publishing again updates the same post.'));
     $('#published-url').focus();
   }
 
@@ -1604,7 +1606,7 @@
       var data = pic.dataUrl.replace(/^data:image\/jpeg;base64,/, '');
       if (data === pic.dataUrl) throw new UserError('The picture couldn\'t be made. Try again.');
       if (data.length > MAX_UPLOAD_CHARS) {
-        throw new UserError('The picture is too large to send to the website. Download it in B and upload it to EveryAction by hand, then paste its address here.');
+        throw new UserError('The picture is too large to send to the website. Download it under "Doing it by hand", upload it to EveryAction, then paste its address under "The news board picture" in B.');
       }
       return callScript({
         action: 'uploadBoardImage',
@@ -1624,7 +1626,7 @@
       });
     }).catch(function (err) {
       status.textContent = '';
-      showMessage('error', asUserError(err) + ' You can try "Put the picture on the website" again, or upload the picture from B to EveryAction and paste its address.');
+      showMessage('error', asUserError(err) + ' Try "Put the picture on the website" again (under "The news board picture" in B), or download the picture under "Doing it by hand", upload it to EveryAction and paste its address.');
     }).then(function () {
       setBusy(btn, false);
     });
@@ -1707,8 +1709,8 @@
       var b;
       try { b = new URL(state.publishedUrl); } catch (e) { b = null; }
       if (b && b.host === u.host && b.pathname.replace(/\/+$/, '') === path) {
-        return 'That\'s the link to the newsletter page (the one in B, for where the picture leads), not the picture. ' +
-          'Upload the picture you downloaded in B to EveryAction\'s image library, then paste the picture\'s own address here.';
+        return 'That\'s the link to the newsletter page (where the picture leads), not the picture. ' +
+          'Press "Put the picture on the website", or paste the address of the picture itself.';
       }
     }
     if (/(^|\.)350seattle\.org$/i.test(u.host) && !IMAGE_EXT_RE.test(path)) {
@@ -1726,16 +1728,18 @@
     var reason = '';
     if (result.missing.indexOf('boardUrl') !== -1) {
       reason = state.publishedUrl && state.publishedStatus === 'draft'
-        ? 'The board is only a draft on the website, so the email can\'t link to it yet. Publish it in WordPress, then press Check the website in step 4A.'
+        ? 'The board is only a draft on the website, so the email can\'t link to it yet. Publish it in WordPress, then press Check the website in A.'
         : 'Publish first. The email can be made once the board is published, because the image and button link to it.';
     } else if (result.missing.indexOf('imageUrl') !== -1) {
       var problem = input.value.trim() ? imageAddressProblem(N350.driveImageUrl(input.value.trim())) : '';
       reason = problem || (input.value.trim()
         ? 'That image address doesn\'t look right. It must be a full web address starting with https://.'
-        : 'Press "Put the picture on the website" above, or paste the picture\'s address.');
+        : 'The email needs the news board picture. Press "Put the picture on the website" under "The news board picture" below.');
     }
     wait.textContent = reason;
     wait.hidden = !reason;
+    // A picture problem: show the picture controls.
+    if (result.missing.indexOf('boardUrl') === -1 && result.missing.indexOf('imageUrl') !== -1) $('#email-picture').open = true;
     ['#email-html-copy', '#email-html-download'].forEach(function (sel) {
       if (reason) $(sel).setAttribute('aria-disabled', 'true');
       else $(sel).removeAttribute('aria-disabled');

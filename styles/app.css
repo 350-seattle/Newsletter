@@ -1305,3 +1305,55 @@ main.nb-wrap {
 .nb-mode-opt { display: flex; gap: .5rem; align-items: flex-start; margin: .35rem 0; cursor: pointer; }
 .nb-mode-opt input { margin-top: .25rem; width: 1.1rem; height: 1.1rem; flex: none; }
 .nb-mode-opt input:disabled + span { opacity: .55; }
+
+/* ---- Step 5: "Doing it by hand" (collapsed backup tools) ---- */
+.nb-by-hand > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.nb-by-hand > summary:focus-visible {
+  outline: 3px solid var(--nb-link);
+  outline-offset: 2px;
+}
+
+.nb-by-hand h3.nb-label {
+  margin-top: 20px;
+  font-size: 1.05rem;
+}
+
+.nb-by-hand > summary {
+  list-style: none;
+  gap: 10px;
+}
+
+.nb-by-hand > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nb-by-hand > summary::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 8px solid currentColor;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  transition: transform 0.15s;
+}
+
+.nb-by-hand[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.nb-by-hand-hint {
+  font-family: var(--nb-font-body, inherit);
+  font-size: 0.95rem;
+  color: var(--nb-muted, #4B4F5A);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-by-hand > summary::before { transition: none; }
+}

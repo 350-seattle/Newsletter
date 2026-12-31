@@ -274,6 +274,10 @@ try {
 
   await page.click('#step-4 [data-goto="5"]');
   await waitStep(page, 5);
+  // The backup tools live under "Doing it by hand" (collapsed)
+  const byHandClosed = await page.evaluate(() => !document.getElementById('share-by-hand').open);
+  const letters = await page.evaluate(() => Array.from(document.querySelectorAll('#step-5 .nb-letter')).map((l) => l.textContent).join(' '));
+  await page.evaluate(() => { document.getElementById('share-by-hand').open = true; });
   await page.click('#html-btn');
   fragmentFile = await waitForFile(dl, /newsletter.*\.html$/);
   await page.click('#png-btn');
@@ -318,6 +322,8 @@ try {
     finalTiles: finalTiles === sample.items.length - 1,
     linkRows: linkRows === sample.items.length - 1,
     tileOpens: opened,
+    byHandCollapsed: byHandClosed,
+    threeSteps: letters === 'A B C',
     html: !!fragmentFile,
     png: !!pngFile,
     emailCopied: /Copied!/.test(emailStatus),
@@ -574,6 +580,9 @@ try {
   const dialogFocus = await focusInfo(page);
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.getElementById('publish-result').hidden);
+  await tabTo(page, (f) => f.id === 'share-by-hand-summary', 'Doing it by hand');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.getElementById('share-by-hand').open, { timeout: 5000 });
   await tabTo(page, (f) => f.id === 'png-btn', 'png button');
   await page.keyboard.press('Enter');
   const png = await waitForFile(dl, /\.png$/, 40000);
@@ -672,6 +681,7 @@ try {
   // CHECK 12 (a): before publishing there is no board link anywhere.
   await page.click('.nb-step[data-step="5"]');
   await waitStep(page, 5);
+  await page.evaluate(() => { document.getElementById('share-by-hand').open = true; });
   const beforePublish = await page.evaluate(() => {
     const dom = document.documentElement.outerHTML;
     const fields = Array.from(document.querySelectorAll('input, textarea')).map((i) => i.value).join('\n');
