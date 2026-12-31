@@ -1625,6 +1625,28 @@
     });
   }
 
+  // The picture's own address is needed here. A web page (such as the board
+  // link from B, which is where the picture should lead) shows as a broken
+  // image in EveryAction, so say so instead of building the email.
+  var IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
+  function imageAddressProblem(value) {
+    var u;
+    try { u = new URL(value); } catch (e) { return ''; }
+    var path = u.pathname.replace(/\/+$/, '');
+    if (state.publishedUrl) {
+      var b;
+      try { b = new URL(state.publishedUrl); } catch (e) { b = null; }
+      if (b && b.host === u.host && b.pathname.replace(/\/+$/, '') === path) {
+        return 'That\'s the link to the newsletter page (the one in B, for where the picture leads), not the picture. ' +
+          'Upload the picture you downloaded in B to EveryAction\'s image library, then paste the picture\'s own address here.';
+      }
+    }
+    if (/(^|\.)350seattle\.org$/i.test(u.host) && !IMAGE_EXT_RE.test(path)) {
+      return 'That\'s a page on the website, not a picture. Paste the address of the picture itself: it usually ends in .png or .jpg.';
+    }
+    return '';
+  }
+
   var lastPreview = null;
   function renderEmailCard() {
     var input = $('#email-image-url');
@@ -1637,9 +1659,10 @@
         ? 'The board is only a draft on the website, so the email can\'t link to it yet. Publish it in WordPress, then press Check the website in step 4A.'
         : 'Publish first. The email can be made once the board is published, because the image and button link to it.';
     } else if (result.missing.indexOf('imageUrl') !== -1) {
-      reason = input.value.trim()
+      var problem = input.value.trim() ? imageAddressProblem(N350.driveImageUrl(input.value.trim())) : '';
+      reason = problem || (input.value.trim()
         ? 'That image address doesn\'t look right. It must be a full web address starting with https://.'
-        : 'Paste the web address of the uploaded news board image above.';
+        : 'Paste the web address of the uploaded news board image above.');
     }
     wait.textContent = reason;
     wait.hidden = !reason;
@@ -1654,8 +1677,9 @@
   }
 
   function onEmailImageInput() {
-    var value = $('#email-image-url').value.trim();
-    state.emailImageUrl = N350.isHttpsUrl(value) && !N350.containsEmail(value) ? value : '';
+    // A Google Drive share link becomes the picture's direct address.
+    var value = N350.driveImageUrl($('#email-image-url').value.trim());
+    state.emailImageUrl = N350.isHttpsUrl(value) && !N350.containsEmail(value) && !imageAddressProblem(value) ? value : '';
     save();
     renderEmailCard();
   }

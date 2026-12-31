@@ -334,3 +334,7 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 - Left-out notices now only cover updates sent on or after "Issue Opens" (Settings). Older approved-but-unsent rows from past issues stay quiet (still not used). All notices are merged into one line naming up to 5. Api.gs changed (282 → ~297 lines).
 - Image links from Google Drive (file/d/<id>/view, open?id=, uc?id=, thumbnail?id=) are turned into the direct picture address https://lh3.googleusercontent.com/d/<id>=w1600 in sanitizeItems. The Drive file must be shared "Anyone with the link". The host allows CORS, so the PNG export can read it.
 - Cache tag 2026-12-30b. Unit 104, e2e 28/28.
+
+## 2026-12-30 — Email picture address: page links refused
+- Pasting the step B link (the newsletter page) into step E's picture address gave a broken image in EveryAction. The builder now refuses it, and any 350seattle.org page that isn't an image file, and says to paste the uploaded picture's own address. Drive share links pasted there become direct picture addresses.
+- Clearer B and E labels. e2e check 13 covers the refusal. Cache tag 2026-12-30c.

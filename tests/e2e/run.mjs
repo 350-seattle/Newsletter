@@ -784,6 +784,15 @@ try {
     disabled: document.getElementById('email-html-copy').getAttribute('aria-disabled') === 'true',
     wait: document.getElementById('email-html-wait').textContent
   }));
+  // The board link from B pasted as the picture: refused, with a clear reason
+  const boardLink = await page.evaluate(() => document.getElementById('preview-link').value);
+  await page.type('#email-image-url', boardLink);
+  await sleep(250);
+  const pagePasted = await page.evaluate(() => ({
+    disabled: document.getElementById('email-html-copy').getAttribute('aria-disabled') === 'true',
+    wait: document.getElementById('email-html-wait').textContent
+  }));
+  await page.evaluate(() => { const i = document.getElementById('email-image-url'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
   const IMG = 'https://example.org/uploads/dec-26-board.png';
   await page.type('#email-image-url', IMG);
   await sleep(250);
@@ -801,6 +810,7 @@ try {
   const tag = (c) => POST + '?utm_source=everyaction&amp;utm_medium=email&amp;utm_campaign=dec-26-newsletter&amp;utm_content=' + c;
   const emailChecks = {
     offWithoutImage: emailNoImage.disabled && /image/.test(emailNoImage.wait),
+    pageLinkRefused: pagePasted.disabled && /not the picture/.test(pagePasted.wait),
     onWithImage: !emailReady.disabled && emailReady.waitHidden && emailReady.preview.includes('src="' + IMG + '"'),
     downloaded: !!emailFile && /^<!doctype html>/.test(eh),
     title: /<h1[^>]*>350 Seattle<\/h1>/.test(eh) && eh.includes('December 2026'),
