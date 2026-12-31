@@ -1743,6 +1743,35 @@
     return '';
   }
 
+  // Loads the email's picture once in this browser. If it can't load here,
+  // say so beside the picture, with a link to open it directly, so a
+  // blocked or missing picture is never a silent broken icon.
+  var probed = '';
+  function probePicture(url) {
+    var box = $('#email-image-check');
+    if (!url) { probed = ''; box.hidden = true; box.textContent = ''; return; }
+    if (url === probed) return;
+    probed = url;
+    box.hidden = true;
+    var img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onload = function () {
+      if (probed !== url) return;
+      box.hidden = true;
+      box.textContent = '';
+    };
+    img.onerror = function () {
+      if (probed !== url) return;
+      box.textContent = '';
+      box.appendChild(document.createTextNode('This browser couldn\'t load the picture, so the preview shows a broken image. '));
+      box.appendChild(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: 'Open the picture in a new tab' }));
+      box.appendChild(document.createTextNode('. If it opens there, a browser extension (such as an ad blocker) or the website\'s security settings are stopping it here; try turning the extension off for this site. If it doesn\'t open, press "Put the picture on the website" again.'));
+      box.hidden = false;
+      $('#email-picture').open = true;
+    };
+    img.src = url;
+  }
+
   var lastPreview = null;
   function renderEmailCard() {
     var input = $('#email-image-url');
@@ -1768,6 +1797,7 @@
       if (reason) $(sel).setAttribute('aria-disabled', 'true');
       else $(sel).removeAttribute('aria-disabled');
     });
+    probePicture(result.missing.indexOf('imageUrl') === -1 ? state.emailImageUrl : '');
     if (result.html !== lastPreview) {
       lastPreview = result.html;
       $('#email-preview').setAttribute('srcdoc', result.html);

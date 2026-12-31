@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Newsletter Builder · 350 Seattle</title>
   <meta name="description" content="Turn approved newsletter blurbs into the 350 Seattle news board, check it, and publish it.">
-  <link rel="stylesheet" href="styles/app.css?v=2026-12-30g">
+  <link rel="stylesheet" href="styles/app.css?v=2026-12-30h">
   <style id="n350-fonts"></style>
 </head>
 <body class="nb-app">
@@ -188,6 +188,7 @@
             <p class="nb-help">Arranged the board again since publishing? Send the new picture.</p>
             <button type="button" class="nb-btn nb-btn--secondary" id="email-image-upload">Put the picture on the website</button>
             <p class="nb-status" id="email-image-status" role="status"></p>
+            <p class="nb-msg nb-msg--warning" id="email-image-check" role="status" hidden></p>
             <label class="nb-label" for="email-image-url">Address of the news board picture</label>
             <p class="nb-help" id="email-image-help">Filled in for you. To use another picture, paste its own address: it starts with https:// and usually ends in .png or .jpg (not the address of a page).</p>
             <input class="nb-input" id="email-image-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="email-image-help email-html-wait">
@@ -319,12 +320,12 @@
   <!-- Off-screen area used to draw the preview image -->
   <div id="png-stage" class="nb-png-stage" aria-hidden="true"></div>
 
-  <script src="config.js?v=2026-12-30g"></script>
-  <script src="render-board.js?v=2026-12-30g"></script>
+  <script src="config.js?v=2026-12-30h"></script>
+  <script src="render-board.js?v=2026-12-30h"></script>
   <script src="vendor/html-to-image-1.11.11.js"></script>
-  <script src="setup-helpers.js?v=2026-12-30g"></script>
-  <script src="setup.js?v=2026-12-30g"></script>
-  <script src="home.js?v=2026-12-30g"></script>
-  <script src="app.js?v=2026-12-30g"></script>
+  <script src="setup-helpers.js?v=2026-12-30h"></script>
+  <script src="setup.js?v=2026-12-30h"></script>
+  <script src="home.js?v=2026-12-30h"></script>
+  <script src="app.js?v=2026-12-30h"></script>
 </body>
 </html>

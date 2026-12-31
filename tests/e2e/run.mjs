@@ -825,6 +825,8 @@ try {
     preview: document.getElementById('email-preview').getAttribute('srcdoc') || '',
     included: document.querySelectorAll('#arrange-list input[id^="inc-"]:checked').length
   }));
+  // The test picture address does not exist: the builder says the picture could not load, with a link
+  const pictureCheck = await page.waitForFunction((u) => { const c = document.getElementById('email-image-check'); return !c.hidden && /couldn.t load the picture/.test(c.textContent) && c.querySelector('a').href === u; }, { timeout: 15000 }, IMG).then(() => true, () => false);
   await page.click('#email-html-download');
   const emailFile = await waitForFile(dl, /-email\.html$/);
   const eh = emailFile ? fs.readFileSync(emailFile, 'utf8') : '';
@@ -833,6 +835,7 @@ try {
   const tag = (c) => POST + '?utm_source=everyaction&amp;utm_medium=email&amp;utm_campaign=dec-26-newsletter&amp;utm_content=' + c;
   const emailChecks = {
     autoUploaded: uploadOk,
+    brokenPictureExplained: pictureCheck,
     offWithoutImage: emailNoImage.disabled && /picture/.test(emailNoImage.wait),
     pageLinkRefused: pagePasted.disabled && /not the picture/.test(pagePasted.wait),
     onWithImage: !emailReady.disabled && emailReady.waitHidden && emailReady.preview.includes('src="' + IMG + '"'),

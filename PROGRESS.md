@@ -353,3 +353,7 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 - Cause: the board page link pasted earlier stayed saved in the tab (sessionStorage) as the picture address, so the preview showed a broken image; and no upload had happened (Media Library had nothing new), most likely because the new Api.gs/Wordpress.gs weren't deployed yet.
 - dropBadPicture() clears a saved address that is really a page; ensurePicture() uploads whenever step 4 opens live with no picture. Upload errors show inside "The news board picture" (opened), and an old backend gets a "paste the latest Api.gs and Wordpress.gs" message.
 - e2e check 29. Cache tag 2026-12-30g. Unit 107, e2e 29/29.
+
+## 2026-12-30 — Email picture: say when this browser can't load it
+- The Jan 2027 picture uploaded fine (Media Library id 7522, 446 KB JPEG, served 200) and shows in the email preview in a normal browser here, but the user saw a broken icon. The site refuses some clients (HeadlessChrome UA gets 403), so a security rule or a browser extension is the likely cause on their side.
+- probePicture() loads the email picture once in the browser; on failure a warning under "The news board picture" says so, links to the picture, and explains extension vs site security. e2e check 13 covers it. Cache tag 2026-12-30h.
