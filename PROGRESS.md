@@ -348,3 +348,8 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 - Step 4 is now A Publish to website, B Email for EveryAction (picture put on the website automatically; "The news board picture" holds the redo button and address box), C After the email goes out.
 - The old B (preview image, link, alt), C (email text) and D (Download HTML) moved into one collapsed "Doing it by hand" section (same IDs). A found-on-the-website issue also gets its picture uploaded when none is set.
 - README updated. Cache tag 2026-12-30f. Unit 107, e2e 28/28 (check 1 checks the three letters and that the section starts collapsed).
+
+## 2026-12-30 — Email picture: stale page link dropped, upload retried
+- Cause: the board page link pasted earlier stayed saved in the tab (sessionStorage) as the picture address, so the preview showed a broken image; and no upload had happened (Media Library had nothing new), most likely because the new Api.gs/Wordpress.gs weren't deployed yet.
+- dropBadPicture() clears a saved address that is really a page; ensurePicture() uploads whenever step 4 opens live with no picture. Upload errors show inside "The news board picture" (opened), and an old backend gets a "paste the latest Api.gs and Wordpress.gs" message.
+- e2e check 29. Cache tag 2026-12-30g. Unit 107, e2e 29/29.

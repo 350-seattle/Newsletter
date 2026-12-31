@@ -1330,7 +1330,7 @@
     save();
     renderShare();
     // Live, and no picture for the email yet: put it on the website now.
-    if (!draft && !state.emailImageUrl) putImageOnWebsite(true);
+    if (!draft) ensurePicture();
     if (quiet) return;
     showMessage('success', (how === 'pasted' ? 'Using the link you pasted. ' : 'Found this issue on the website. ') +
       (draft ? 'It\'s a draft there, so the email\'s image link waits until it\'s published.'
@@ -1625,8 +1625,13 @@
         status.textContent = 'The picture is on the website and its address is filled in below.' + (pic.external ? EXTERNAL_NOTE : '');
       });
     }).catch(function (err) {
-      status.textContent = '';
-      showMessage('error', asUserError(err) + ' Try "Put the picture on the website" again (under "The news board picture" in B), or download the picture under "Doing it by hand", upload it to EveryAction and paste its address.');
+      // Shown where the picture is, as well as at the top.
+      var why = asUserError(err);
+      // An older backend doesn't know this request yet.
+      if (/wasn't recognized/.test(why)) why = 'The Apps Script doesn\'t know how to do this yet. Whoever looks after it should paste in the latest Api.gs and Wordpress.gs and deploy a New version.';
+      status.textContent = 'The picture couldn\'t be put on the website: ' + why;
+      $('#email-picture').open = true;
+      showMessage('error', why + ' Try "Put the picture on the website" again (under "The news board picture" in B), or download the picture under "Doing it by hand", upload it to EveryAction and paste its address.');
     }).then(function () {
       setBusy(btn, false);
     });
@@ -1687,7 +1692,26 @@
   // ------------------------------------------------------------------
   // E. The whole email for EveryAction
   // ------------------------------------------------------------------
+  // A saved picture address that is really a page (pasted before the
+  // builder checked for that) is dropped, so the email never shows a
+  // broken picture.
+  function dropBadPicture() {
+    if (state.emailImageUrl && imageAddressProblem(state.emailImageUrl)) {
+      state.emailImageUrl = '';
+      var input = $('#email-image-url');
+      if (input && document.activeElement !== input) input.value = '';
+      save();
+    }
+  }
+
+  // Live on the website but no picture for the email yet: put it there.
+  function ensurePicture() {
+    dropBadPicture();
+    if (publishedLive() && !state.emailImageUrl && !state.demo) putImageOnWebsite(true);
+  }
+
   function currentEmailHtml() {
+    dropBadPicture();
     var items = includedItems();
     return N350.buildEmailHtml(currentIssue(), items, {
       boardUrl: publishedLive() ? state.publishedUrl : null,
@@ -1847,7 +1871,7 @@
     if (n === 2) { updateSignInUi(); loadSheetFrame(); }
     if (n === 3) { fillRecap(); renderArrangeList(); renderPreview('#preview-arrange', false); }
     if (n === 4) renderCheck();
-    if (n === 5) { renderShare(); checkWebsite(true); }
+    if (n === 5) { renderShare(); checkWebsite(true); ensurePicture(); }
     renderSteps();
     $('.nb-steps-nav').hidden = currentView !== 'steps' || n === 1;
     if (currentView !== 'steps') {

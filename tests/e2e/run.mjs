@@ -902,6 +902,26 @@ try {
     `; published URL ${publishedUrl}` +
     `; email handling: ${emailWarnings.length} warnings shown, address leaked: ${emailLeak}`);
 
+  // A page link saved as the picture before the builder checked for it is
+  // dropped on entering the step, and the picture is put on the website.
+  const uploadsBefore = page.requests.filter((r) => JSON.parse(r.body || '{}').action === 'uploadBoardImage').length;
+  await page.evaluate((post) => {
+    const s = JSON.parse(sessionStorage.getItem('n350-arrangement'));
+    s.emailImageUrl = post;
+    sessionStorage.setItem('n350-arrangement', JSON.stringify(s));
+  }, POST);
+  await page.reload({ waitUntil: 'networkidle0' });
+
+  await page.evaluate(() => document.getElementById('signin-btn').click());
+  await page.waitForFunction(() => !document.getElementById('signin-status').hidden, { timeout: 15000 });
+  await page.evaluate(() => { window.location.hash = '#steps'; });
+  await page.waitForFunction(() => document.querySelector('.nb-step[data-step="5"]') && !document.querySelector('.nb-steps-nav').hidden, { timeout: 10000 });
+  await page.evaluate(() => document.querySelector('.nb-step[data-step="5"]').click());
+  await waitStep(page, 5);
+  const staleFixed = await page.waitForFunction((u) => document.getElementById('email-image-url').value === u, { timeout: 15000 }, UPLOADED).then(() => true, () => false);
+  record(29, 'A saved page link is never used as the email picture', staleFixed && page.requests.filter((r) => JSON.parse(r.body || '{}').action === 'uploadBoardImage').length === uploadsBefore + 1,
+    'old page link dropped on entering the step; picture put on the website and its address filled in');
+
   const sheetOk = !!sheet && sheet.src === `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit?rm=minimal#gid=7` &&
     sheet.title === 'The newsletter Google Sheet' && !sheet.placeholder && focusAfterSignIn === 'home-title';
   sheetResult.withUrl = sheetOk ? 'frame shows the private Sheet link' : 'frame wrong: ' + JSON.stringify(sheet);
@@ -1063,6 +1083,9 @@ function setupMock(fake, overrides = {}) {
     const once = overrides[body.action];
     if (once) { delete overrides[body.action]; return { body: JSON.stringify(once) }; }
     const email = emailFromToken(body.idToken);
+    if (body.action === 'uploadBoardImage') {
+      return { body: JSON.stringify({ ok: true, url: 'https://350seattle.org/wp-content/uploads/2026/12/' + body.slug + '-news-board.jpg', mediaId: 78 }) };
+    }
     if (body.action === 'items') {
       const reply = JSON.parse(JSON.stringify(sample));
       reply.you = fake.handle('me', {}, email).you;
