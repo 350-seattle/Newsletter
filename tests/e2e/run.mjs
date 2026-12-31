@@ -633,6 +633,9 @@ try {
         if (mode === 'publish-nostatus') return { body: JSON.stringify({ ok: true, url: 'https://350seattle.org/2026/12/06/dec-26-newsletter/', postId: 123 }) };
         return { body: JSON.stringify({ ok: true, url: 'https://350seattle.org/2026/12/06/dec-26-newsletter/', postId: 123, status: 'publish' }) };
       }
+      if (body.action === 'uploadBoardImage') {
+        return { body: JSON.stringify({ ok: true, url: 'https://350seattle.org/wp-content/uploads/2026/12/dec-26-newsletter-news-board.jpg', mediaId: 77 }) };
+      }
       return { body: JSON.stringify({ ok: false, error: 'unknown' }) };
     }
   });
@@ -780,6 +783,16 @@ try {
   const html = await waitForFile(dl, /newsletter\.html$/);
 
   // CHECK 13: the whole EveryAction email (published live, image address added)
+  // Publishing live put the picture on the website and filled in its address.
+  const UPLOADED = 'https://350seattle.org/wp-content/uploads/2026/12/dec-26-newsletter-news-board.jpg';
+  const autoFilled = await page.waitForFunction((u) => document.getElementById('email-image-url').value === u &&
+    document.getElementById('email-html-copy').getAttribute('aria-disabled') !== 'true', { timeout: 15000 }, UPLOADED).then(() => true, () => false);
+  const uploads = page.requests.map((r) => JSON.parse(r.body || '{}')).filter((b) => b.action === 'uploadBoardImage');
+  const lastUpload = uploads[uploads.length - 1] || {};
+  const uploadOk = autoFilled && lastUpload.type === 'image/jpeg' && /^\/9j\//.test(lastUpload.image || '') &&
+    lastUpload.slug === 'dec-26-newsletter' && !!lastUpload.idToken && !/@/.test(lastUpload.alt || '') &&
+    (await page.evaluate((u) => document.getElementById('email-preview').getAttribute('srcdoc').includes('src="' + u + '"'), UPLOADED));
+  await page.evaluate(() => { const i = document.getElementById('email-image-url'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
   const emailNoImage = await page.evaluate(() => ({
     disabled: document.getElementById('email-html-copy').getAttribute('aria-disabled') === 'true',
     wait: document.getElementById('email-html-wait').textContent
@@ -809,7 +822,8 @@ try {
   const POST = 'https://350seattle.org/2026/12/06/dec-26-newsletter/';
   const tag = (c) => POST + '?utm_source=everyaction&amp;utm_medium=email&amp;utm_campaign=dec-26-newsletter&amp;utm_content=' + c;
   const emailChecks = {
-    offWithoutImage: emailNoImage.disabled && /image/.test(emailNoImage.wait),
+    autoUploaded: uploadOk,
+    offWithoutImage: emailNoImage.disabled && /picture/.test(emailNoImage.wait),
     pageLinkRefused: pagePasted.disabled && /not the picture/.test(pagePasted.wait),
     onWithImage: !emailReady.disabled && emailReady.waitHidden && emailReady.preview.includes('src="' + IMG + '"'),
     downloaded: !!emailFile && /^<!doctype html>/.test(eh),
@@ -831,7 +845,7 @@ try {
   }
   record(13, 'Whole EveryAction email: title, linked board image, summary, button', emailFailed.length === 0,
     emailFailed.length ? 'failed: ' + emailFailed.join(', ') + ' :: wait="' + emailNoImage.wait + '"'
-      : `off until the image address is added ("${emailNoImage.wait.slice(0, 50)}…"); image links to the board (preview-image), ${emailReady.included} "Read more" links, button last (newsletter-button); saved tests/e2e/output/everyaction-email.html and .png`);
+      : `publishing put the picture on the website (JPEG) and filled in its address; off until an image address is added ("${emailNoImage.wait.slice(0, 50)}…"); image links to the board (preview-image), ${emailReady.included} "Read more" links, button last (newsletter-button); saved tests/e2e/output/everyaction-email.html and .png`);
 
   const where = await page.evaluate(() => {
     const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }

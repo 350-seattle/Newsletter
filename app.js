@@ -1304,8 +1304,9 @@
       renderShare();
       showMessage('success', draft
         ? 'Saved as a draft on the website. It isn\'t public yet, and this link only works while you\'re signed in to WordPress.'
-        : 'Published! The board is live on the website. Copy its link below; the image link for the email is now ready in B.');
+        : 'Published! The board is live on the website. Copy its link below. The picture for the email is being put on the website too (see E).');
       $('#published-url').focus();
+      if (!draft) putImageOnWebsite(true);
     }).catch(function (err) {
       showMessage('error', asUserError(err) + ' If it keeps failing, use "Download HTML" and paste the board into WordPress yourself.');
     }).then(function () {
@@ -1487,16 +1488,15 @@
     }));
   }
 
-  function makePng() {
-    var btn = $('#png-btn');
-    var status = $('#png-status');
-    if (btn.dataset.busy) return;
-    if (!window.htmlToImage) {
-      status.textContent = 'The image tool didn\'t load. Refresh the page and try again.';
-      return;
-    }
-    setBusy(btn, true, 'Making the image…');
-    status.textContent = 'Making the image…';
+  // Makes the picture of the news board tiles (PNG_WIDTH wide, at
+  // PNG_RATIO). kind 'png' for the download in B, 'jpeg' for the website
+  // (much smaller, so it can be sent to the Media Library).
+  // Resolves { dataUrl, width, height, external }.
+  var capturing = false;
+  function captureBoard(kind) {
+    if (!window.htmlToImage) return Promise.reject(new UserError('The image tool didn\'t load. Refresh the page and try again.'));
+    if (capturing) return Promise.reject(new UserError('The picture is already being made. Wait a moment and try again.'));
+    capturing = true;
     var stage = $('#png-stage');
     stage.setAttribute('inert', '');
     stage.innerHTML = renderBoard(false).fragment.replace(/ loading="lazy"/g, '');
@@ -1521,41 +1521,111 @@
       return new URL(img.src).origin !== window.location.origin;
     });
 
-    Promise.resolve(document.fonts ? document.fonts.ready : null).then(function () {
+    return Promise.resolve(document.fonts ? document.fonts.ready : null).then(function () {
       return waitForImages(grid);
     }).then(function () {
       // A whole number of pixels tall, so the picture ends exactly on the
       // panel's border (a fraction would leave a thin white line under it).
       panel.style.boxSizing = 'border-box';
       panel.style.height = Math.ceil(panel.getBoundingClientRect().height) + 'px';
-      return window.htmlToImage.toPng(grid, {
+      var opts = {
         width: PNG_WIDTH,
         height: Math.ceil(grid.getBoundingClientRect().height),
         pixelRatio: PNG_RATIO,
         backgroundColor: '#FFFFFF',
         cacheBust: false,
         imagePlaceholder: PLACEHOLDER_IMG
-      });
+      };
+      if (kind === 'jpeg') {
+        opts.quality = 0.88;
+        return window.htmlToImage.toJpeg(grid, opts);
+      }
+      return window.htmlToImage.toPng(grid, opts);
     }).then(function (dataUrl) {
       return new Promise(function (resolve, reject) {
         var img = new Image();
-        img.onload = function () { resolve({ dataUrl: dataUrl, width: img.naturalWidth, height: img.naturalHeight }); };
+        img.onload = function () { resolve({ dataUrl: dataUrl, width: img.naturalWidth, height: img.naturalHeight, external: external }); };
         img.onerror = reject;
         img.src = dataUrl;
       });
-    }).then(function (png) {
-      if (png.width !== PNG_WIDTH * PNG_RATIO) throw new Error('size');
+    }).then(function (pic) {
+      if (pic.width !== PNG_WIDTH * PNG_RATIO) throw new Error('size');
+      return pic;
+    }).then(function (pic) {
+      stage.textContent = '';
+      stage.removeAttribute('inert');
+      capturing = false;
+      return pic;
+    }, function (err) {
+      stage.textContent = '';
+      stage.removeAttribute('inert');
+      capturing = false;
+      throw err;
+    });
+  }
+
+  var EXTERNAL_NOTE = ' If any photo shows as a plain blue box, that website doesn\'t allow its pictures to be copied; the published board still shows it.';
+
+  function makePng() {
+    var btn = $('#png-btn');
+    var status = $('#png-status');
+    if (btn.dataset.busy) return;
+    setBusy(btn, true, 'Making the image…');
+    status.textContent = 'Making the image…';
+    captureBoard('png').then(function (png) {
       return fetch(png.dataUrl).then(function (r) { return r.blob(); }).then(function (blob) {
         var name = fileSlug() + '-preview.png';
         downloadBlob(blob, name);
-        status.textContent = 'Downloaded ' + name + ' (' + png.width + ' × ' + png.height + ' pixels).' +
-          (external ? ' If any photo shows as a plain blue box, that website doesn\'t allow its pictures to be copied; the published board still shows it.' : '');
+        status.textContent = 'Downloaded ' + name + ' (' + png.width + ' × ' + png.height + ' pixels).' + (png.external ? EXTERNAL_NOTE : '');
       });
-    }).catch(function () {
-      status.textContent = 'The image couldn\'t be made. Try again, or take a screenshot of the preview in step 3 instead.';
+    }).catch(function (err) {
+      status.textContent = err instanceof UserError ? err.message
+        : 'The image couldn\'t be made. Try again, or take a screenshot of the preview in step 3 instead.';
     }).then(function () {
-      stage.textContent = '';
-      stage.removeAttribute('inert');
+      setBusy(btn, false);
+    });
+  }
+
+  // Puts the news board picture in the website's Media Library and fills in
+  // the email's picture address with it (step E), so nobody has to upload
+  // it by hand. Runs by itself after publishing live, or from the button.
+  var MAX_UPLOAD_CHARS = 2600000; // the same limit as Wordpress.gs
+  function putImageOnWebsite(auto) {
+    var btn = $('#email-image-upload');
+    var status = $('#email-image-status');
+    if (btn.dataset.busy || state.demo || !hasData()) return Promise.resolve();
+    if (!signedIn()) {
+      if (!auto) { showMessage('error', MSG.signInAgain); updateSignInUi(); }
+      return Promise.resolve();
+    }
+    setBusy(btn, true, 'Putting the picture on the website…');
+    status.textContent = 'Making the picture and putting it on the website…';
+    return captureBoard('jpeg').then(function (pic) {
+      var data = pic.dataUrl.replace(/^data:image\/jpeg;base64,/, '');
+      if (data === pic.dataUrl) throw new UserError('The picture couldn\'t be made. Try again.');
+      if (data.length > MAX_UPLOAD_CHARS) {
+        throw new UserError('The picture is too large to send to the website. Download it in B and upload it to EveryAction by hand, then paste its address here.');
+      }
+      return callScript({
+        action: 'uploadBoardImage',
+        idToken: credential.idToken,
+        slug: state.issue.slug,
+        title: state.issue.title,
+        alt: N350.previewAltText(state.issue, includedItems()),
+        type: 'image/jpeg',
+        image: data
+      }).then(function (reply) {
+        if (typeof reply.url !== 'string' || !N350.isHttpsUrl(reply.url) || N350.containsEmail(reply.url)) throw new UserError(MSG.badShape);
+        state.emailImageUrl = reply.url;
+        save();
+        $('#email-image-url').value = reply.url;
+        renderEmailCard();
+        status.textContent = 'The picture is on the website and its address is filled in below.' + (pic.external ? EXTERNAL_NOTE : '');
+      });
+    }).catch(function (err) {
+      status.textContent = '';
+      showMessage('error', asUserError(err) + ' You can try "Put the picture on the website" again, or upload the picture from B to EveryAction and paste its address.');
+    }).then(function () {
       setBusy(btn, false);
     });
   }
@@ -1662,7 +1732,7 @@
       var problem = input.value.trim() ? imageAddressProblem(N350.driveImageUrl(input.value.trim())) : '';
       reason = problem || (input.value.trim()
         ? 'That image address doesn\'t look right. It must be a full web address starting with https://.'
-        : 'Paste the web address of the uploaded news board image above.');
+        : 'Press "Put the picture on the website" above, or paste the picture\'s address.');
     }
     wait.textContent = reason;
     wait.hidden = !reason;
@@ -2261,6 +2331,7 @@
     $('#email-btn').addEventListener('click', copyEmail);
     $('#html-btn').addEventListener('click', downloadHtml);
     $('#email-image-url').addEventListener('input', onEmailImageInput);
+    $('#email-image-upload').addEventListener('click', function () { putImageOnWebsite(false); });
     $('#email-html-copy').addEventListener('click', copyEmailHtml);
     $('#email-html-download').addEventListener('click', downloadEmailHtml);
     $('#week-summary').addEventListener('input', onRecapInput);

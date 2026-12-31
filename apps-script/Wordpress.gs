@@ -46,6 +46,9 @@ var WP = {
   // A published issue older than this is never overwritten (see assertCanUpdate_).
   MAX_UPDATE_AGE_DAYS: 45,
   SAMPLE_PREFIX: 'sample-',
+  // The news board picture for the email, as base64 (about 1.9 MB of image).
+  MAX_IMAGE_CHARS: 2600000,
+  MAX_ALT_CHARS: 300,
   POST_FIELDS: 'id,link,status,slug,date_gmt'
 };
 
@@ -114,6 +117,62 @@ function publishBoard_(body, user, draftOnly) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ================================================================
+ * uploadBoardImage: puts the news board picture (made by the builder)
+ * in the WordPress Media Library and returns its address, so the
+ * EveryAction email can show it without anyone uploading it by hand.
+ * Only PNG or JPEG pictures are accepted, checked by their first bytes.
+ * Each upload is a new file (named after the issue); earlier ones are
+ * kept, because an email already sent may still show them.
+ * ================================================================ */
+function uploadBoardImage_(body, user) {
+  var slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+  if (!slug || slug.length > WP.MAX_SLUG_CHARS || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw apiError_('The issue slug must be lowercase letters, numbers and hyphens only.', false);
+  }
+  var type = body.type === 'image/png' ? 'image/png' : (body.type === 'image/jpeg' ? 'image/jpeg' : '');
+  if (!type) throw apiError_('The picture must be a PNG or JPEG.', false);
+  var data = typeof body.image === 'string' ? body.image : '';
+  if (!data) throw apiError_('There is no picture to put on the website.', false);
+  if (data.length > WP.MAX_IMAGE_CHARS) throw apiError_('The picture is too large to put on the website. Upload it to EveryAction by hand instead.', false);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw apiError_('The picture didn\'t arrive whole. Try again.', false);
+  var bytes;
+  try { bytes = Utilities.base64Decode(data); } catch (e) { throw apiError_('The picture didn\'t arrive whole. Try again.', false); }
+  var b = function (i) { return bytes[i] & 255; };
+  var isPng = bytes.length > 8 && b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4E && b(3) === 0x47;
+  var isJpeg = bytes.length > 3 && b(0) === 0xFF && b(1) === 0xD8 && b(2) === 0xFF;
+  if ((type === 'image/png' && !isPng) || (type === 'image/jpeg' && !isJpeg)) {
+    throw apiError_('That isn\'t a picture the website can take.', false);
+  }
+  var alt = typeof body.alt === 'string' ? body.alt.replace(/\s+/g, ' ').trim().slice(0, WP.MAX_ALT_CHARS) : '';
+  var title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim().slice(0, WP.MAX_TITLE_CHARS) : '';
+  var name = slug + '-news-board.' + (type === 'image/png' ? 'png' : 'jpg');
+
+  var cfg = wpConfig_();
+  var media = wpSend_(cfg, '/media', {
+    method: 'post',
+    muteHttpExceptions: true,
+    followRedirects: false,
+    contentType: type,
+    payload: bytes,
+    headers: {
+      Authorization: wpAuth_(cfg),
+      Accept: 'application/json',
+      'Content-Disposition': 'attachment; filename="' + name + '"'
+    }
+  });
+  var url = media && typeof media.source_url === 'string' ? media.source_url : '';
+  if (!media || !media.id || !/^https:\/\//i.test(url)) {
+    throw apiError_('The website took the picture but didn\'t say where it is. Look for it in the WordPress Media Library.', false);
+  }
+  // Alt text and a title for the Media Library. If this fails the picture still works.
+  try {
+    wpRequest_(cfg, 'post', '/media/' + media.id, { alt_text: alt, title: (title ? title + ' ' : '') + 'news board' });
+  } catch (e) { /* not essential */ }
+  console.log('Uploaded board image slug=' + slug + ' media=' + media.id + ' bytes=' + bytes.length + ' by=' + user.email);
+  return { ok: true, url: url, mediaId: media.id };
 }
 
 /* ================================================================
@@ -247,17 +306,25 @@ function wpConfig_() {
   };
 }
 
+function wpAuth_(cfg) {
+  return 'Basic ' + Utilities.base64Encode(cfg.user + ':' + cfg.password);
+}
+
 function wpRequest_(cfg, method, path, payload) {
   var options = {
     method: method,
     muteHttpExceptions: true,
     followRedirects: false,
-    headers: { Authorization: 'Basic ' + Utilities.base64Encode(cfg.user + ':' + cfg.password), Accept: 'application/json' }
+    headers: { Authorization: wpAuth_(cfg), Accept: 'application/json' }
   };
   if (payload) {
     options.contentType = 'application/json';
     options.payload = JSON.stringify(payload);
   }
+  return wpSend_(cfg, path, options);
+}
+
+function wpSend_(cfg, path, options) {
   var res;
   try {
     res = UrlFetchApp.fetch(cfg.base + '/wp-json/wp/v2' + path, options);

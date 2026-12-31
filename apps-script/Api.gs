@@ -9,6 +9,9 @@
  *       -> {ok, issue:{title,slug,date,weekSummary?}, items:[...]}
  *   {"action":"publish", "idToken": "...", "slug": "...", "title": "...", "html": "...", "status": "publish" or "draft"}
  *       -> {ok, url, postId, status}
+ *   {"action":"uploadBoardImage", "idToken": "...", "slug": "...", "title": "...", "alt": "...",
+ *    "type": "image/jpeg" or "image/png", "image": "<base64>"}
+ *       -> {ok, url, mediaId}   (the picture's address in the Media Library)
  *   {"action":"publishDraft", "idToken": "...", "slug": "sample-...", "title": "...", "html": "..."}
  *       -> {ok, url, postId, status:"draft"}
  *       Sample mode in the builder. Always a draft, only for addresses that
@@ -74,6 +77,7 @@ function doPost(e) {
     if (body.action === 'publish') return json_(publishBoard_(body, user));
     if (body.action === 'publishDraft') return json_(publishBoard_(body, user, true));
     if (body.action === 'findIssue') return json_(findIssue_(body));
+    if (body.action === 'uploadBoardImage') return json_(uploadBoardImage_(body, user));
     // Setup and reminders page (Admin.gs).
     if (typeof handleAdmin_ === 'function') {
       var adminReply = handleAdmin_(body.action, body, user);

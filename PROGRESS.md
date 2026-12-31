@@ -338,3 +338,8 @@ Owner: use a real past newsletter entry for Headline and Summary; keep the Blurb
 ## 2026-12-30 — Email picture address: page links refused
 - Pasting the step B link (the newsletter page) into step E's picture address gave a broken image in EveryAction. The builder now refuses it, and any 350seattle.org page that isn't an image file, and says to paste the uploaded picture's own address. Drive share links pasted there become direct picture addresses.
 - Clearer B and E labels. e2e check 13 covers the refusal. Cache tag 2026-12-30c.
+
+## 2026-12-30 — The email picture goes on the website by itself
+- New backend action uploadBoardImage (Wordpress.gs): takes the board picture as base64 PNG/JPEG (checked by its first bytes, max 2.6M chars), uploads it to the WordPress Media Library as <slug>-news-board.jpg, sets alt text and title, returns source_url. Earlier uploads are kept (a sent email may show them). wpRequest_ split into wpAuth_/wpSend_.
+- Builder: captureBoard(kind) makes the PNG (download) or a JPEG (upload). After a live publish the picture is uploaded and step E's address filled in; "Put the picture on the website" redoes it.
+- Re-paste Api.gs and Wordpress.gs, deploy a New version. Unit 107, e2e 28/28.

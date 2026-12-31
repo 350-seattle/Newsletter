@@ -26,7 +26,11 @@ function backend({ props = {}, claims = {}, posts = [] } = {}) {
     console: { log() {}, error() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in properties ? properties[k] : null), setProperty() {} }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    Utilities: { base64Encode: (s) => Buffer.from(s).toString('base64') },
+    Utilities: {
+      base64Encode: (s) => Buffer.from(s).toString('base64'),
+      // Like Apps Script: signed bytes (-128..127)
+      base64Decode: (s) => Array.from(Buffer.from(s, 'base64')).map((x) => (x > 127 ? x - 256 : x))
+    },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType: () => ({ text: s }) }) },
     UrlFetchApp: {
       fetch(url, opts = {}) {
@@ -35,7 +39,16 @@ function backend({ props = {}, claims = {}, posts = [] } = {}) {
         }
         const u = new URL(url);
         const route = u.pathname.replace('/wp-json/wp/v2', '');
-        site.requests.push({ method: opts.method, route, payload: opts.payload ? JSON.parse(opts.payload) : null });
+        const binary = /^image\//.test(opts.contentType || '');
+        site.requests.push({ method: opts.method, route, payload: opts.payload && !binary ? JSON.parse(opts.payload) : null,
+          binary: binary ? { type: opts.contentType, length: opts.payload.length, disposition: opts.headers['Content-Disposition'] } : null });
+        if (opts.method === 'post' && route === '/media') {
+          if (site.refuseMedia) return reply(403, { message: 'Sorry, you are not allowed to upload files.' });
+          const id = site.nextId++;
+          const file = /filename="([^"]+)"/.exec(opts.headers['Content-Disposition'])[1];
+          return reply(201, { id, source_url: 'https://350seattle.org/wp-content/uploads/2026/12/' + file });
+        }
+        if (opts.method === 'post' && /^\/media\/\d+$/.test(route)) return reply(200, { id: Number(route.split('/')[2]) });
         if (opts.method === 'get' && route === '/posts') {
           const slugs = (u.searchParams.get('slug') || '').split(',');
           const statuses = (u.searchParams.get('status') || 'publish').split(',');
@@ -213,4 +226,44 @@ test('findIssue prefers the published post over a leftover draft, including a "-
   const { post: post2 } = backend({ posts: [{ id: 91, slug: 'dec-26-newsletter', status: 'draft', categories: [16], link: 'https://350seattle.org/?p=91' }] });
   const d = post2({ action: 'findIssue', slug: 'dec-26-newsletter' });
   assert.deepEqual([d.found, d.status], [true, 'draft']);
+});
+
+const JPEG = Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6]).toString('base64');
+const PNG = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 9, 9]).toString('base64');
+const upload = (extra) => Object.assign({ action: 'uploadBoardImage', slug: 'jan-27-newsletter', title: 'January 2027', alt: 'Tiles: Make Polluters Pay', type: 'image/jpeg', image: JPEG }, extra);
+
+test('uploadBoardImage puts the picture in the Media Library and returns its address', () => {
+  const { post, site } = backend();
+  const r = post(upload());
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.url, 'https://350seattle.org/wp-content/uploads/2026/12/jan-27-newsletter-news-board.jpg');
+  const sent = site.requests.find((q) => q.route === '/media');
+  assert.deepEqual(sent.binary, { type: 'image/jpeg', length: 10, disposition: 'attachment; filename="jan-27-newsletter-news-board.jpg"' });
+  const meta = site.requests.find((q) => /^\/media\/\d+$/.test(q.route));
+  assert.equal(meta.payload.alt_text, 'Tiles: Make Polluters Pay');
+  assert.equal(meta.payload.title, 'January 2027 news board');
+  assert.equal(post(upload({ type: 'image/png', image: PNG })).url.endsWith('-news-board.png'), true);
+});
+
+test('uploadBoardImage refuses anything that is not a PNG or JPEG, and sends nothing', () => {
+  const { post, site } = backend();
+  const bad = [
+    upload({ type: 'image/gif' }),
+    upload({ type: 'image/png' }), // JPEG bytes labelled PNG
+    upload({ image: Buffer.from('<svg onload=alert(1)>').toString('base64') }),
+    upload({ image: 'not base64!' }),
+    upload({ image: '' }),
+    upload({ image: 'A'.repeat(2600004) }),
+    upload({ slug: '../etc' })
+  ];
+  bad.forEach((b) => assert.equal(post(b).ok, false, JSON.stringify(b).slice(0, 80)));
+  assert.equal(site.requests.filter((q) => q.route.startsWith('/media')).length, 0);
+});
+
+test('uploadBoardImage explains a refused upload', () => {
+  const { post, site } = backend();
+  site.refuseMedia = true;
+  const r = post(upload());
+  assert.equal(r.ok, false);
+  assert.match(r.error, /didn't accept the newsletter login.*not allowed to upload files/);
 });
